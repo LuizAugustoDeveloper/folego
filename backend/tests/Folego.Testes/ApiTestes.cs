@@ -29,6 +29,7 @@ public sealed class Api : WebApplicationFactory<Program>, IAsyncLifetime
         b.UseEnvironment("Development");
         b.UseSetting("Banco:AplicarMigrations", "false");
         b.UseSetting("Acesso:TentativasPorMinuto", "1000");
+        b.UseSetting("Acesso:RenovacoesPorMinuto", "1000");
         b.ConfigureServices(s =>
         {
             s.RemoveAll<TimeProvider>();
@@ -85,6 +86,52 @@ public class AcessoTestes(Api api)
     {
         var r = await api.CreateClient().PostAsJsonAsync("/api/acesso/cadastrar", new { nome = "Outro", email = "x@y.z", senha = Api.Senha });
         Assert.Equal(HttpStatusCode.Conflict, r.StatusCode);
+    }
+
+    [Fact]
+    public async Task Com_convite_cada_pessoa_cria_o_seu_e_comeca_vazio()
+    {
+        using var comConvite = api.WithWebHostBuilder(b => b.UseSetting("Cadastro:Codigo", "convite-123"));
+        var c = comConvite.CreateClient();
+        var email = $"{Guid.NewGuid():N}@teste.local";
+        Task<HttpResponseMessage> Cadastrar(string? codigo) =>
+            c.PostAsJsonAsync("/api/acesso/cadastrar", new { nome = "Convidada", email, senha = Api.Senha, codigo });
+        Assert.True((await c.GetFromJsonAsync<JsonElement>("/api/acesso/estado")).GetProperty("aceitaConvite").GetBoolean());
+        Assert.Equal(HttpStatusCode.Forbidden, (await Cadastrar(null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Cadastrar("convite-errado")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Cadastrar(" convite-123 ")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Cadastrar("convite-123")).StatusCode);
+
+        var nova = await api.Entrar(email);
+        var j = await nova.GetFromJsonAsync<JsonElement>("/api/sync?desde=0");
+        Assert.Equal(["categorias", "configuracoes"], j.GetProperty("tabelas").EnumerateObject().Select(p => p.Name).Order());
+    }
+
+    [Fact]
+    public async Task Muitas_senhas_erradas_bloqueiam_a_conta_por_um_tempo()
+    {
+        using var curto = api.WithWebHostBuilder(b => b.UseSetting("Acesso:FalhasPorConta", "3"));
+        var c = curto.CreateClient();
+        async Task<HttpStatusCode> Entrar(string senha, string email = "eu@teste.local") =>
+            (await c.PostAsJsonAsync("/api/acesso/entrar", new { email, senha })).StatusCode;
+        for (var i = 0; i < 2; i++) Assert.Equal(HttpStatusCode.Unauthorized, await Entrar("errada-123456"));
+        // Acertar zera a conta.
+        Assert.Equal(HttpStatusCode.OK, await Entrar(Api.Senha));
+        for (var i = 0; i < 3; i++) Assert.Equal(HttpStatusCode.Unauthorized, await Entrar("errada-123456", i == 1 ? " EU@teste.local " : "eu@teste.local"));
+        Assert.Equal(HttpStatusCode.TooManyRequests, await Entrar(Api.Senha));
+        Assert.Equal(HttpStatusCode.Unauthorized, await Entrar(Api.Senha, "ninguem@teste.local"));
+        api.Relogio.Avanco = TimeSpan.FromMinutes(16);
+        try { Assert.Equal(HttpStatusCode.OK, await Entrar(Api.Senha)); }
+        finally { api.Relogio.Avanco = TimeSpan.Zero; }
+    }
+
+    [Fact]
+    public async Task Respostas_levam_os_cabecalhos_de_protecao()
+    {
+        var r = await api.CreateClient().GetAsync("/api/acesso/estado");
+        Assert.Contains("frame-ancestors 'none'", Assert.Single(r.Headers.GetValues("Content-Security-Policy")));
+        Assert.Equal("nosniff", Assert.Single(r.Headers.GetValues("X-Content-Type-Options")));
+        Assert.True(r.Headers.CacheControl!.NoStore);
     }
 
     [Theory]
@@ -261,6 +308,63 @@ public class SyncTestes(Api api)
             M("movimentos", new { id = Guid.CreateVersion7(), contaId = conta, lancamentoId = lanc, tipo = "pagamento", valor = -38_000, data = "2026-12-21" }));
         Assert.All(Enumerable.Range(0, 3), i => Assert.True(Ok(r, i), r[i].ToString()));
         Assert.Equal(-120_050, Linha((await Baixar(c, "contas")).Linhas, conta).GetProperty("saldoInicial").GetInt64());
+    }
+
+    private static object Conta(Guid id) =>
+        new { id, nome = "Conta", tipo = "corrente", saldoInicial = 0, saldoInicialEm = "2026-12-01", limiteChequeEspecial = 0 };
+
+    [Fact]
+    public async Task Transferencia_entra_inteira_ou_nao_entra()
+    {
+        var c = await api.Entrar();
+        var (a, b) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        await Enviar(c, M("contas", Conta(a)), M("contas", Conta(b)));
+        object Perna(Guid id, Guid conta, long valor, Guid transferenciaId, bool excluido = false) =>
+            M("movimentos", new { id, contaId = conta, tipo = "transferencia", valor, data = "2026-12-22", transferenciaId, excluido });
+        async Task<int> Gravadas(params Guid[] ids) =>
+            (await Baixar(c, "movimentos")).Linhas.Count(l => ids.Contains(l.GetProperty("id").GetGuid()) && !l.GetProperty("excluido").GetBoolean());
+        var (sai, entra, t) = (Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7());
+
+        // Só um lado; valores diferentes; um lado apontando para conta que não existe; a mesma conta dos dois lados.
+        foreach (var lote in new object[][]
+        {
+            [Perna(sai, a, -500, t)],
+            [Perna(sai, a, -500, t), Perna(entra, b, 400, t)],
+            [Perna(sai, a, -500, t), Perna(entra, Guid.CreateVersion7(), 500, t)],
+            [Perna(sai, a, -500, t), Perna(entra, a, 500, t)],
+        })
+        {
+            var r = await Enviar(c, lote);
+            Assert.All(Enumerable.Range(0, lote.Length), i => Assert.False(Ok(r, i)));
+            Assert.Equal(0, await Gravadas(sai, entra));
+        }
+
+        var certa = await Enviar(c, Perna(sai, a, -500, t), Perna(entra, b, 500, t));
+        Assert.True(Ok(certa) && Ok(certa, 1), certa.ToString());
+        Assert.Equal(2, await Gravadas(sai, entra));
+        // Desfazer um lado só também não pode; os dois, sim.
+        Assert.False(Ok(await Enviar(c, Perna(sai, a, -500, t, excluido: true))));
+        Assert.Equal(2, await Gravadas(sai, entra));
+        var volta = await Enviar(c, Perna(sai, a, -500, t, excluido: true), Perna(entra, b, 500, t, excluido: true));
+        Assert.True(Ok(volta) && Ok(volta, 1), volta.ToString());
+        Assert.Equal(0, await Gravadas(sai, entra));
+    }
+
+    [Fact]
+    public async Task Campo_que_nao_veio_continua_como_estava()
+    {
+        var c = await api.Entrar();
+        var (conta, divida) = (Guid.CreateVersion7(), Guid.CreateVersion7());
+        await Enviar(c, M("contas", Conta(conta)),
+            M("dividas", new { id = divida, nome = "Cheque", tipo = "chequeEspecial", saldoDevedor = 10_000, saldoEm = "2026-12-22", jurosMes = 800, parcelaMinima = 500, contaId = conta }));
+        // Aparelho antigo: não conhece juros, parcela nem conta.
+        Assert.True(Ok(await Enviar(c, M("dividas", new { id = divida, nome = "Cheque novo", saldoDevedor = 9_000 }))));
+        var d = Linha((await Baixar(c, "dividas")).Linhas, divida);
+        Assert.Equal(("Cheque novo", 9_000, 800, 500), (d.GetProperty("nome").GetString(), d.GetProperty("saldoDevedor").GetInt64(), d.GetProperty("jurosMes").GetInt32(), d.GetProperty("parcelaMinima").GetInt64()));
+        Assert.Equal(conta, d.GetProperty("contaId").GetGuid());
+        // Vazio de propósito é diferente de ausente.
+        Assert.True(Ok(await Enviar(c, M("dividas", new { id = divida, contaId = (Guid?)null }))));
+        Assert.Equal(JsonValueKind.Null, Linha((await Baixar(c, "dividas")).Linhas, divida).GetProperty("contaId").ValueKind);
     }
 
     [Fact]

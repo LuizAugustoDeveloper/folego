@@ -8,6 +8,14 @@ import type { Banco, Linha, Meta, Mudanca, Pendente } from './banco';
 
 const LOTE = 400;
 
+/** Os dois lados de uma transferência vão no mesmo envio: o servidor só aceita os dois juntos. */
+export function proximoLote(fila: Pendente[], tamanho = LOTE): Pendente[] {
+  const transferencia = (p?: Pendente) => (p?.tabela === 'movimentos' ? (p.dados as { transferenciaId: string | null }).transferenciaId : null);
+  let fim = Math.min(tamanho, fila.length);
+  while (fim < fila.length && transferencia(fila[fim]) && transferencia(fila[fim]) === transferencia(fila[fim - 1])) fim++;
+  return fila.slice(0, fim);
+}
+
 export type Conexao = 'em-dia' | 'enviando' | 'offline' | 'entrar-de-novo';
 
 export interface Estado {
@@ -141,7 +149,7 @@ export class Loja {
 
   private async enviarFila(): Promise<void> {
     while (this.fila.length) {
-      const lote = this.fila.slice(0, LOTE);
+      const lote = proximoLote(this.fila);
       const resultados = new Map((await this.api.enviar(lote)).map((r) => [r.id, r]));
       const linhas: Linha[] = [];
       const remover: { tabela: NomeTabela; id: string }[] = [];

@@ -45,7 +45,7 @@ export default function TelaPlano() {
     const a = planos.avalanche;
     const b = planos.bolaDeNeve;
     if (a.meses === null || b.meses === null) return null;
-    const economia = b.juros - a.juros;
+    const economia = b.juros! - a.juros!;
     const primeira = (x: Plano) => x.dividas[0]?.meses ?? 0;
     if (economia === 0 && a.meses === b.meses) return 'Aqui as duas estratégias dão o mesmo resultado.';
     const partes = [economia > 0 ? `A avalanche paga ${valor.cheio(economia)} a menos de juros` : 'As duas pagam os mesmos juros'];
@@ -60,8 +60,8 @@ export default function TelaPlano() {
         <Texto tipo="grande" ajustar centro>{p.fim ? mesFalado(p.fim, hoje).toLowerCase() : 'não fecha'}</Texto>
         <Texto centro>
           {p.fim
-            ? `${p.meses} ${p.meses === 1 ? 'mês' : 'meses'} pagando ${valor.cheio(p.orcamento)} por mês. Juros até lá: ${valor.cheio(p.juros)}.`
-            : 'Alguma dívida tem juros maiores que o que vai para ela por mês. Um extra, mesmo pequeno, faz o saldo começar a cair.'}
+            ? `${p.meses} ${p.meses === 1 ? 'mês' : 'meses'} pagando ${valor.cheio(p.orcamento)} por mês. Juros até lá: ${valor.cheio(p.juros!)}.`
+            : 'Os juros consomem o que vai para as dívidas por mês. Um extra maior ou juros renegociados mudam isso.'}
         </Texto>
       </Cartao>
 
@@ -71,7 +71,7 @@ export default function TelaPlano() {
         <Texto>{EXPLICA[estrategia]}</Texto>
         {comparar && <Texto tipo="apoio">{comparar}</Texto>}
         {planos[outra].fim && p.fim && (
-          <Texto tipo="apoio">Pela {NOMES[outra].toLowerCase()}: livre em {mesFalado(planos[outra].fim!, hoje).toLowerCase()}, {valor.cheio(planos[outra].juros)} de juros.</Texto>
+          <Texto tipo="apoio">Pela {NOMES[outra].toLowerCase()}: livre em {mesFalado(planos[outra].fim!, hoje).toLowerCase()}, {valor.cheio(planos[outra].juros!)} de juros.</Texto>
         )}
       </Cartao>
 
@@ -94,10 +94,12 @@ export default function TelaPlano() {
                 <Texto tipo="forte">{d?.nome ?? '—'}</Texto>
                 <Texto tipo="apoio">{d ? `${percentual(d.jurosMes)} ao mês · ` : ''}{r.quitadaEm ? `acaba em ${mesFalado(r.quitadaEm, hoje).toLowerCase()}` : 'não acaba com este orçamento'}</Texto>
               </View>
-              <View style={{ alignItems: 'flex-end' }}>
-                <Texto tipo="apoio">juros</Texto>
-                <Texto tipo="forte">{valor.cheio(r.juros)}</Texto>
-              </View>
+              {r.juros !== null && (
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Texto tipo="apoio">juros</Texto>
+                  <Texto tipo="forte">{valor.cheio(r.juros)}</Texto>
+                </View>
+              )}
             </View>
           );
         })}

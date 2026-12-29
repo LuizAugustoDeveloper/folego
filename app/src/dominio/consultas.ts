@@ -48,7 +48,10 @@ export interface Visao {
   hoje: Data;
   config: Configuracao;
   contas: { conta: Conta; saldo: number }[];
+  /** As que aparecem para escolher; as arquivadas ficam fora. */
   categorias: Categoria[];
+  /** Ids das essenciais, inclusive arquivadas: o que já foi gasto nelas continua essencial. */
+  essenciais: ReadonlySet<string>;
   fontes: Fonte[];
   lancamentos: LancamentoVisto[];
   porId: Map<string, LancamentoVisto>;
@@ -169,6 +172,7 @@ export function montarVisao(dados: Dados, hoje: Data): Visao {
     dividas: vivos(dados.dividas).sort((a, b) => Number(!!a.quitadaEm) - Number(!!b.quitadaEm) || a.nome.localeCompare(b.nome, 'pt-BR')),
     porId: new Map(lancamentos.map((v) => [v.l.id, v])),
     saldoReserva: soma(true),
+    essenciais: new Set(vivos(dados.categorias).filter((c) => c.essencial).map((c) => c.id)),
     categorias: vivos(dados.categorias).filter((c) => !c.arquivada).sort((a, b) => a.ordem - b.ordem),
     fontes: vivos(dados.fontes).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
     disponivel: calcularDisponivel({

@@ -10,14 +10,17 @@ import type { Data, Divida, Estrategia, Serie, TipoDivida } from './tipos';
  *   3. o que sobrar do orçamento vai para a dívida da vez: a de juros mais altos (avalanche) ou a de
  *      menor saldo (bola de neve). Quando uma dívida acaba, a parcela dela continua no orçamento.
  * O orçamento do mês é a soma das parcelas mínimas mais o extra escolhido.
- * Se num mês o saldo total não cai, ele nunca mais cai (os juros só crescem): a simulação para, e o
- * que não acabou fica sem data.
+ * O saldo total pode subir num mês e cair depois: quitada a dívida cara, os juros do conjunto diminuem.
+ * Por isso a simulação só para em 50 anos ou quando não há mais volta: até a menor taxa em aberto, sobre
+ * o saldo todo, já consome o orçamento. O que não acabou fica sem data, sem juros e sem total pago.
  * O primeiro mês do plano é o mês que vem: o saldo informado já desconta o pagamento deste mês.
  * Conferido contra uma implementação independente em `contratos/quitacao.py` (`contratos/quitacao.json`).
  */
 
 /** O limite da simulação: 50 anos. Passou disso, a dívida "não acaba" com esse orçamento. */
 export const MESES_MAXIMOS = 600;
+/** R$ 10 bilhões: acima disso a dívida não acaba, e a conta em centavos deixaria de ser exata. */
+const SALDO_MAXIMO = 1e12;
 
 export interface DividaNoPlano {
   id: string;
@@ -34,16 +37,17 @@ export interface ResultadoDivida {
   quitadaEm: string | null;
   /** Quantos meses até acabar (1 = no primeiro mês do plano). */
   meses: number | null;
-  juros: number;
-  pago: number;
+  /** null quando não acaba: o número cresceria sem fim. */
+  juros: number | null;
+  pago: number | null;
 }
 
 export interface Plano {
   estrategia: Estrategia;
   /** Na ordem em que recebem o extra. */
   dividas: ResultadoDivida[];
-  juros: number;
-  pago: number;
+  juros: number | null;
+  pago: number | null;
   /** Mês em que a última dívida acaba, ou null. */
   fim: string | null;
   meses: number | null;
@@ -70,7 +74,6 @@ export function planejar(dividas: DividaNoPlano[], extra: number, estrategia: Es
   let mes = 0;
   while (estado.some((e) => e.saldo > 0) && mes < MESES_MAXIMOS) {
     mes++;
-    const antes = estado.reduce((s, e) => s + e.saldo, 0);
     const ativas = estado.filter((e) => e.saldo > 0);
     for (const e of ativas) {
       const j = jurosDoMes(e.saldo, e.d.jurosMes);
@@ -94,12 +97,16 @@ export function planejar(dividas: DividaNoPlano[], extra: number, estrategia: Es
     for (const e of ativas) if (e.saldo === 0 && e.meses === null) e.meses = mes;
     const depois = estado.reduce((s, e) => s + e.saldo, 0);
     saldos.push(depois);
-    if (depois >= antes) break;
+    const vivas = ativas.filter((e) => e.saldo > 0);
+    // Cada arredondamento tira no máximo meio centavo dos juros exatos.
+    const pisoDosJuros = (Math.min(...vivas.map((e) => e.d.jurosMes)) * depois) / 10_000 - vivas.length / 2;
+    if (vivas.length && (pisoDosJuros >= orcamento || depois > SALDO_MAXIMO)) break;
   }
   const mesDe = (n: number | null) => (n === null ? null : somarMeses(inicioDoMes(inicio), n));
   const resultado = ordenar(estado.map((e) => ({ d: e.d, saldo: e.d.saldo })), estrategia).map(({ d }) => {
     const e = estado.find((x) => x.d === d)!;
-    return { id: d.id, quitadaEm: mesDe(e.meses), meses: e.meses, juros: e.juros, pago: e.pago };
+    const acaba = e.meses !== null;
+    return { id: d.id, quitadaEm: mesDe(e.meses), meses: e.meses, juros: acaba ? e.juros : null, pago: acaba ? e.pago : null };
   });
   // Ordem de quitação de verdade: quem acaba antes aparece antes.
   resultado.sort((a, b) => (a.meses ?? Infinity) - (b.meses ?? Infinity));
@@ -107,8 +114,8 @@ export function planejar(dividas: DividaNoPlano[], extra: number, estrategia: Es
   const meses = todas ? Math.max(0, ...resultado.map((r) => r.meses!)) : null;
   return {
     estrategia, dividas: resultado, orcamento, saldos,
-    juros: resultado.reduce((s, r) => s + r.juros, 0),
-    pago: resultado.reduce((s, r) => s + r.pago, 0),
+    juros: todas ? resultado.reduce((s, r) => s + r.juros!, 0) : null,
+    pago: todas ? resultado.reduce((s, r) => s + r.pago!, 0) : null,
     fim: meses === null ? null : mesDe(meses), meses,
   };
 }

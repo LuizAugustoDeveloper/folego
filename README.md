@@ -11,7 +11,7 @@ cd backend; dotnet run --project src\Folego.Api                # API em http://l
 cd app; npm run web                                            # web em http://localhost:8084
 ```
 
-Na primeira vez a tela pede para criar o acesso; depois disso o cadastro fecha.
+Na primeira vez a tela pede para criar o acesso. Para outras pessoas, defina `Cadastro:Codigo`: a entrada mostra "Tenho um convite".
 
 **Celular Android por USB**: instale `app\android\app\build\outputs\apk\debug\app-debug.apk`, rode
 `npm start` em `app` e ligue as portas com `adb reverse tcp:8084 tcp:8084` e `adb reverse tcp:5095 tcp:5095`.
@@ -34,5 +34,5 @@ cd app; npm run build:web; node testes/e2e.mjs   # navegador de ponta a ponta, s
 - Conexão e chave do JWT ficam no user-secrets de `Folego.Api`; nunca no `appsettings.json`.
 - Pacote de produção: `scripts/publicar.ps1`. Backup criptografado: `scripts/servidor/backup.ps1`; restauração: `scripts/restaurar.ps1`.
 - O passo a passo com os dados do servidor fica em `privado/`, fora do Git.
-- Em produção: definir `ConnectionStrings__Folego`, `Jwt__Chave` e `Cadastro__Codigo` (exigido para criar o primeiro
-  acesso), usar HTTPS e publicar `app/dist` em `wwwroot`. `Banco:AplicarMigrations` fica desligado.
+- Em produção: definir `ConnectionStrings__Folego`, `Jwt__Chave` e `Cadastro__Codigo` (convite, exigido em todo
+  cadastro; trocar o código invalida os convites antigos), usar HTTPS e publicar `app/dist` em `wwwroot`. `Banco:AplicarMigrations` fica desligado.

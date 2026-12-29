@@ -6,12 +6,16 @@ param(
   [Parameter(Mandatory)][string]$Certificado,   # folego-backup.cer
   [Parameter(Mandatory)][string]$Pasta,
   [string]$CopiarPara,                          # pasta FORA deste servidor (rede ou sincronizada)
+  [string]$Rclone,                              # rclone.exe, para enviar a uma nuvem
+  [string]$RcloneConfig,                        # rclone.conf, com acesso só para administradores
+  [string]$Nuvem,                               # destino no rclone, por exemplo nuvem:folego-backup
   [string]$Banco = 'dbfolego',
   [int]$Dias = 30
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Security
 if ($Dias -lt 1) { throw 'Dias precisa ser pelo menos 1.' }
+if ($Nuvem -and -not ($Rclone -and $RcloneConfig)) { throw 'Para enviar a nuvem, informe -Rclone e -RcloneConfig.' }
 New-Item -ItemType Directory -Force $Pasta | Out-Null
 
 $info = New-Object Diagnostics.ProcessStartInfo (Join-Path $MariaDbBin 'mariadb-dump.exe')
@@ -44,9 +48,25 @@ if ($CopiarPara) {
   Copy-Item $arquivo $CopiarPara
   $copia = Join-Path $CopiarPara (Split-Path $arquivo -Leaf)
   if ((Get-FileHash $copia).Hash -ne (Get-FileHash $arquivo).Hash) { throw 'A copia externa saiu diferente do original.' }
-} else { Write-Warning 'Sem -CopiarPara: este backup so existe neste servidor.' }
+}
+function Invoke-Rclone([string[]]$argumentos, [string]$falha) {
+  & $Rclone --config $RcloneConfig @argumentos --log-level ERROR
+  if ($LASTEXITCODE -ne 0) { throw $falha }
+}
+if ($Nuvem) {
+  $nome = Split-Path $arquivo -Leaf
+  Invoke-Rclone @('copyto', $arquivo, "$Nuvem/$nome") 'O envio para a nuvem falhou. O backup local foi mantido.'
+  # Baixa de volta e compara: so vale o que da para recuperar.
+  $volta = "$arquivo.conferencia"
+  try {
+    Invoke-Rclone @('copyto', "$Nuvem/$nome", $volta) 'Nao consegui baixar o backup de volta da nuvem.'
+    if ((Get-FileHash $volta).Hash -ne (Get-FileHash $arquivo).Hash) { throw 'O backup na nuvem saiu diferente do original.' }
+  } finally { Remove-Item $volta -ErrorAction SilentlyContinue }
+}
+if (-not $CopiarPara -and -not $Nuvem) { Write-Warning 'Sem copia externa: este backup so existe neste servidor.' }
 
 foreach ($onde in @($Pasta, $CopiarPara) | Where-Object { $_ }) {
   Get-ChildItem $onde -File -Filter 'folego-*.sql.gz.p7m' | Where-Object LastWriteTime -lt (Get-Date).AddDays(-$Dias) | Remove-Item
 }
+if ($Nuvem) { Invoke-Rclone @('delete', $Nuvem, '--include', 'folego-*.sql.gz.p7m', '--min-age', "${Dias}d") 'Nao consegui apagar os backups antigos da nuvem.' }
 Write-Host "Backup pronto: $arquivo"

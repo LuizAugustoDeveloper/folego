@@ -3,6 +3,7 @@ import contrato from '../../contratos/quitacao.json';
 import { CONFIG_PADRAO, montarVisao } from '../src/dominio/consultas';
 import { dividasDoPlano, lerPercentual, percentual, planejar, saldoPelasParcelas, type DividaNoPlano } from '../src/dominio/dividas';
 import { novoId } from '../src/dominio/ids';
+import { comprar, novoCartao } from '../src/dominio/cartoes';
 import { aporteParaChegar, gastoEssencial, marcoParaComemorar, marcosDa, mesesCobertos, quandoChega } from '../src/dominio/reserva';
 import { dadosVazios, gravar, type Alteracao, type Categoria, type Conta, type Dados, type Divida, type Estrategia, type Lancamento, type Registro } from '../src/dominio/tipos';
 
@@ -20,7 +21,7 @@ describe('plano de quitação', () => {
     const e = caso.esperado;
     expect({ juros: p.juros, pago: p.pago, meses: p.meses, fim: p.fim }).toEqual({ juros: e.juros, pago: e.pago, meses: e.meses, fim: e.fim });
     for (const r of p.dividas) {
-      const esperado = (e.dividas as Record<string, { meses: number | null; quitadaEm: string | null; juros: number; pago: number }>)[r.id]!;
+      const esperado = (e.dividas as Record<string, { meses: number | null; quitadaEm: string | null; juros: number | null; pago: number | null }>)[r.id]!;
       expect({ id: r.id, meses: r.meses, quitadaEm: r.quitadaEm, juros: r.juros, pago: r.pago }).toEqual({ id: r.id, ...esperado });
     }
   });
@@ -33,9 +34,9 @@ describe('plano de quitação', () => {
     const p = planejar([{ id: 'a', nome: 'a', saldo: P * 100, jurosMes: 200, parcelaMinima: A * 100 }], 0, 'avalanche', HOJE);
     expect(p.meses).toBe(n);
     expect(p.fim).toBe('2029-02-01');
-    expect(Math.abs(p.juros - Math.round(jurosFormula * 100))).toBeLessThanOrEqual(n);
+    expect(Math.abs(p.juros! - Math.round(jurosFormula * 100))).toBeLessThanOrEqual(n);
     // O que se paga é o saldo mais os juros, nem um centavo a mais.
-    expect(p.pago).toBe(P * 100 + p.juros);
+    expect(p.pago).toBe(P * 100 + p.juros!);
   });
 
   it('avalanche paga menos juros; bola de neve acaba antes com a menor', () => {
@@ -45,7 +46,7 @@ describe('plano de quitação', () => {
     ];
     const a = planejar(dividas, 20_000, 'avalanche', HOJE);
     const b = planejar(dividas, 20_000, 'bolaDeNeve', HOJE);
-    expect(a.juros).toBeLessThan(b.juros);
+    expect(a.juros!).toBeLessThan(b.juros!);
     expect(b.dividas[0]!.id).toBe('loja');
     expect(b.dividas[0]!.meses!).toBeLessThan(a.dividas.find((d) => d.id === 'loja')!.meses!);
   });
@@ -97,6 +98,25 @@ describe('reserva de emergência', () => {
     ]);
     const g = gastoEssencial(montarVisao(d, HOJE), [...d.movimentos.values()]);
     expect(g).toEqual({ media: 340_000, previsto: false, meses: [{ mes: '2026-09-01', total: 300_000 }, { mes: '2026-10-01', total: 330_000 }, { mes: '2026-11-01', total: 390_000 }] });
+  });
+
+  it('mercado no cartão é essencial, pela parcela e no mês da fatura; fatura essencial não conta duas vezes', () => {
+    const [comida, cartoes] = [cat('Alimentação', true), cat('Cartões', false)];
+    const cartao = { ...novoCartao(), nome: 'Inter' };
+    let d = aplicar(dadosVazios(), [gravar('categorias', comida), gravar('categorias', { ...cartoes, icone: 'cartao' }), gravar('cartoes', cartao)]);
+    // Compra em 05/09, cartão fecha dia 3: parcelas nas faturas de outubro, novembro e dezembro.
+    d = aplicar(d, comprar(d, { cartao, descricao: 'Mercado', data: '2026-09-05', valorTotal: 90_000, parcelas: 3, parcelaInicial: 1, categoriaId: comida.id }));
+    d = aplicar(d, comprar(d, { cartao, descricao: 'Cinema', data: '2026-09-05', valorTotal: 50_000, parcelas: 1, parcelaInicial: 1, categoriaId: null }));
+    expect(gastoEssencial(montarVisao(d, HOJE), []).meses).toEqual([{ mes: '2026-10-01', total: 30_000 }, { mes: '2026-11-01', total: 30_000 }]);
+    const toda = aplicar(d, [gravar('categorias', { ...cartoes, icone: 'cartao', essencial: true })]);
+    expect(gastoEssencial(montarVisao(toda, HOJE), []).meses).toEqual([{ mes: '2026-10-01', total: 80_000 }, { mes: '2026-11-01', total: 30_000 }]);
+  });
+
+  it('arquivar uma categoria essencial não apaga o que já foi gasto nela', () => {
+    const casa = { ...cat('Moradia', true), arquivada: true };
+    const d = aplicar(dadosVazios(), [gravar('categorias', casa), gravar('lancamentos', conta(200_000, '2026-11-01', casa.id))]);
+    const v = montarVisao(d, HOJE);
+    expect([gastoEssencial(v, []).media, v.categorias.length]).toEqual([200_000, 0]);
   });
 
   it('sem histórico, usa o previsto', () => {

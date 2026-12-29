@@ -1,6 +1,6 @@
 # Fôlego: guia para o Claude
 
-Finanças pessoais, uso próprio. Tudo em pt-BR: código, textos e commits. Proposta e fases em `docs/00-proposta.md`;
+Finanças pessoais, com vários usuários por convite; cada um só vê os próprios dados. Tudo em pt-BR: código, textos e commits. Proposta e fases em `docs/00-proposta.md`;
 comandos em `README.md`.
 
 ## Regras que não mudam
@@ -24,9 +24,13 @@ comandos em `README.md`.
   cartão criado pela própria importação (compra não tem `importacaoId`; o desfazer leva pelas compras do cartão).
 - Plano de quitação (`dominio/dividas.ts`) e `contratos/quitacao.py` são duas implementações independentes das mesmas
   regras; mudou uma regra, mude as duas e gere de novo `contratos/quitacao.json` (`python -I contratos/quitacao.py`).
+  O saldo total pode subir e depois cair (quitou a cara, os juros caem): nunca parar a simulação só porque ele não caiu.
+  O que não acaba fica com juros e pago `null`.
   Juros são inteiros em centésimos de ponto percentual (299 = 2,99% a.m.).
 - Configuração gravada antes de um campo existir chega sem ele: `montarVisao` completa com `CONFIG_PADRAO`. Campo novo em
   `configuracoes` precisa de valor padrão na migration (senão as linhas antigas ficam com "" ou 0).
+- Gasto essencial soma também as parcelas do cartão em categoria essencial, no mês da fatura, sem contar a fatura duas vezes.
+  Categoria arquivada continua essencial no que já passou (`visao.essenciais`).
 - Textos acolhedores, sem culpa. Nada de "saldo negativo!".
 
 ## Arquitetura
@@ -34,6 +38,10 @@ comandos em `README.md`.
   toda gravação. `app/src/ui`: kit visual.
 - Sincronização: op `gravar` substitui a linha; `criar` só insere (recorrências geradas em dois aparelhos têm o mesmo id,
   via `idDerivado`). Excluídos continuam na memória para não serem gerados de novo.
+- Transferência são dois movimentos com o mesmo `transferenciaId`: o servidor aceita os dois ou nenhum, e `proximoLote` nunca os separa.
+- Campo ausente em `gravar` mantém o valor do banco (aparelho com versão antiga); `null` explícito apaga.
+- `Protecao.cs`: política de conteúdo (nada de script ou serviço de fora sem liberar ali), limites e compressão. JSON da API não é comprimido, de propósito.
+- Cadastro exige `Cadastro:Codigo` (convite). Sem ele, só o primeiro, e só em desenvolvimento.
 - Tela nova fora de `(abas)` precisa entrar em `INTERNAS`, no `_layout.tsx` raiz; senão abre sem sessão.
 - Nenhuma tela monta antes da primeira carga (`carregado`): formulário com dados vazios gravaria por cima dos reais.
 

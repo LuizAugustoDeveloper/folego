@@ -48,8 +48,8 @@ function Detalhe({ d }: { d: Divida }) {
         {!d.quitadaEm && r && (
           <Texto centro>
             {r.quitadaEm
-              ? `No plano de hoje, acaba em ${mesFalado(r.quitadaEm, hoje).toLowerCase()}, com ${valor.cheio(r.juros)} de juros até lá.`
-              : 'Com a parcela de hoje, os juros comem o pagamento e o saldo não cai. Aumentar a parcela ou o extra muda isso.'}
+              ? `No plano de hoje, acaba em ${mesFalado(r.quitadaEm, hoje).toLowerCase()}, com ${valor.cheio(r.juros!)} de juros até lá.`
+              : 'Com o orçamento de hoje, os juros consomem o pagamento e ela não acaba. Aumentar a parcela ou o extra muda isso.'}
           </Texto>
         )}
         {d.quitadaEm && <Texto centro>Quitada em {mesFalado(d.quitadaEm, hoje).toLowerCase()}. Uma a menos!</Texto>}

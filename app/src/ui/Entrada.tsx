@@ -5,9 +5,10 @@ import { SemConexao } from '../dados/api';
 import { escolheServidor, guardarServidor } from '../dados/plataforma';
 import { Botao, Campo, Tela, Texto, fechar } from './kit';
 
-/** Entrar, criar o primeiro acesso ou, com `deNovo`, retomar a sessão sem perder o que está no aparelho. */
+/** Entrar, criar o acesso (o primeiro ou com convite) ou, com `deNovo`, retomar a sessão sem perder o que está no aparelho. */
 export function Entrada({ deNovo }: { deNovo?: boolean }) {
-  const [estado, setEstado] = useState<{ precisaCadastro: boolean; pedeCodigo: boolean } | null>(null);
+  const [estado, setEstado] = useState<{ precisaCadastro: boolean; pedeCodigo: boolean; aceitaConvite?: boolean } | null>(null);
+  const [convidado, setConvidado] = useState(false);
   const [servidor, setServidor] = useState(api.base);
   const [mudarServidor, setMudarServidor] = useState(false);
   const [f, setF] = useState({ nome: '', email: '', senha: '', codigo: '' });
@@ -24,7 +25,7 @@ export function Entrada({ deNovo }: { deNovo?: boolean }) {
     }
   };
   useEffect(() => { void verificar(); }, []);
-  const cadastro = !deNovo && !!estado?.precisaCadastro;
+  const cadastro = !deNovo && (!!estado?.precisaCadastro || convidado);
 
   const enviar = async () => {
     setOcupado(true);
@@ -44,7 +45,7 @@ export function Entrada({ deNovo }: { deNovo?: boolean }) {
       {!deNovo && (
         <View style={{ paddingVertical: 32, gap: 8 }}>
           <Texto tipo="numero" tom="marca" titulo>Fôlego</Texto>
-          <Texto tom="apoio">{cadastro ? 'Crie seu acesso. Este Fôlego é só seu.' : 'Suas contas, com calma.'}</Texto>
+          <Texto tom="apoio">{cadastro ? 'Crie seu acesso. Só você vê os seus dados.' : 'Suas contas, com calma.'}</Texto>
         </View>
       )}
       {cadastro && <Campo rotulo="Seu nome" value={f.nome} onChangeText={(nome) => setF({ ...f, nome })} autoComplete="name" />}
@@ -54,9 +55,12 @@ export function Entrada({ deNovo }: { deNovo?: boolean }) {
         autoComplete={cadastro ? 'new-password' : 'current-password'} onSubmitEditing={() => void enviar()}
         {...(cadastro ? { dica: 'Pelo menos 10 caracteres, com letras e números.' } : {})}
       />
-      {cadastro && estado?.pedeCodigo && <Campo rotulo="Código de cadastro" dica="Definido na configuração do servidor." value={f.codigo} onChangeText={(codigo) => setF({ ...f, codigo })} autoCapitalize="none" />}
+      {cadastro && estado?.pedeCodigo && <Campo rotulo="Código de convite" dica="Quem cuida deste Fôlego passa o código para você." value={f.codigo} onChangeText={(codigo) => setF({ ...f, codigo })} autoCapitalize="none" />}
       {erro && <View role="alert"><Texto tom="vermelho">{erro}</Texto></View>}
       <Botao titulo={cadastro ? 'Criar acesso' : 'Entrar'} ocupado={ocupado} desligado={!f.email || !f.senha} onPress={() => void enviar()} />
+      {!deNovo && !estado?.precisaCadastro && estado?.aceitaConvite && (
+        <Botao tipo="texto" titulo={convidado ? 'Já tenho acesso' : 'Tenho um convite'} onPress={() => { setErro(null); setConvidado(!convidado); }} />
+      )}
       {escolheServidor && !deNovo && (mudarServidor ? (
         <>
           <Campo rotulo="Endereço do servidor" value={servidor} onChangeText={setServidor} autoCapitalize="none" inputMode="url" />

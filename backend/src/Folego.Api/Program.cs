@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using System.Threading.RateLimiting;
 using Folego.Api;
 using Folego.Infra;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -30,21 +29,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
     .WithOrigins(builder.Configuration.GetSection("Cors:Origens").Get<string[]>() ?? [])
     .WithHeaders("Authorization", "Content-Type", "X-Cliente").AllowAnyMethod().AllowCredentials()));
-builder.Services.AddRateLimiter(o =>
-{
-    o.AddPolicy("acesso", http => RateLimitPartition.GetFixedWindowLimiter(
-        http.Connection.RemoteIpAddress?.ToString() ?? "",
-        _ => new()
-        {
-            PermitLimit = http.RequestServices.GetRequiredService<IConfiguration>().GetValue("Acesso:TentativasPorMinuto", 10),
-            Window = TimeSpan.FromMinutes(1),
-        }));
-    o.OnRejected = async (c, ct) =>
-    {
-        c.HttpContext.Response.StatusCode = 429;
-        await c.HttpContext.Response.WriteAsJsonAsync(new { Mensagem = "Muitas tentativas. Espere um minuto e tente de novo." }, ct);
-    };
-});
+builder.AddProtecao();
 
 var app = builder.Build();
 
@@ -64,8 +49,10 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
     app.UseHttpsRedirection();
 }
+app.UseCabecalhos();
+app.UseResponseCompression();
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(Protecao.Arquivos());
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -75,7 +62,7 @@ app.MapGet("/api/saude", async (FolegoDb db) =>
     await db.Database.CanConnectAsync() ? Results.Ok(new { Ok = true }) : Results.StatusCode(503));
 app.MapAcesso();
 
-var sync = app.MapGroup("/api/sync").RequireAuthorization();
+var sync = app.MapGroup("/api/sync").RequireAuthorization().RequireRateLimiting("sync");
 sync.MapGet("/", (long desde, ClaimsPrincipal eu, Sincronizador s) => s.Baixar(eu.UsuarioId(), desde));
 sync.MapPost("/", async (List<Mutacao> mutacoes, ClaimsPrincipal eu, Sincronizador s) =>
     mutacoes.Count > Sincronizador.MaximoPorLote
@@ -84,7 +71,7 @@ sync.MapPost("/", async (List<Mutacao> mutacoes, ClaimsPrincipal eu, Sincronizad
 
 // Rotas do app web, quando publicado em wwwroot; o que for /api e não existir continua 404.
 app.Map("/api/{**resto}", () => Results.NotFound());
-app.MapFallbackToFile("index.html");
+app.MapFallbackToFile("index.html", Protecao.Arquivos());
 
 app.Run();
 

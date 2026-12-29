@@ -41,21 +41,24 @@ public static class Acesso
         {
             PrecisaCadastro = !await db.Usuarios.AnyAsync(),
             PedeCodigo = !string.IsNullOrEmpty(cfg["Cadastro:Codigo"]),
+            // Com um código de convite definido, cada pessoa cria o próprio acesso, com dados só dela.
+            AceitaConvite = !string.IsNullOrEmpty(cfg["Cadastro:Codigo"]),
         });
 
         g.MapPost("/cadastrar", async (PedidoCadastro p, FolegoDb db, HttpContext http, IConfiguration cfg, IWebHostEnvironment amb, TimeProvider relogio) =>
         {
-            // Fora do ambiente de desenvolvimento, o primeiro cadastro exige um código definido no servidor.
+            // Todo cadastro exige o código de convite. Sem código definido, só o primeiro, e só em desenvolvimento.
             var codigo = cfg["Cadastro:Codigo"];
-            if (string.IsNullOrEmpty(codigo) ? !amb.IsDevelopment() : codigo != p.Codigo)
-                return Falha("Confira o código de cadastro definido no servidor.", 403);
+            if (string.IsNullOrEmpty(codigo) ? !amb.IsDevelopment() : !Iguais(codigo, p.Codigo?.Trim()))
+                return Falha("Confira o código de convite.", 403);
             var email = p.Email?.Trim().ToLowerInvariant() ?? "";
             if (Regras.Texto(p.Nome, "o seu nome", 80) is { } semNome) return Falha(semNome);
             if (!System.Net.Mail.MailAddress.TryCreate(email, out _) || email.Length > 200) return Falha("Confira o e-mail.");
             if (Senhas.Problema(p.Senha) is { } fraca) return Falha(fraca);
 
             await using var t = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
-            if (await db.Usuarios.AnyAsync()) return Falha("Este Fôlego já tem dono. Entre com seu e-mail.", 409);
+            if (string.IsNullOrEmpty(codigo) && await db.Usuarios.AnyAsync()) return Falha("O cadastro está fechado. Peça um convite.", 409);
+            if (await db.Usuarios.AnyAsync(x => x.Email == email)) return Falha("Este e-mail já tem acesso. Entre com ele.", 409);
             var agora = relogio.GetUtcNow().UtcDateTime;
             var u = new Usuario { Id = Guid.CreateVersion7(), Email = email, Nome = p.Nome!.Trim(), SenhaHash = Senhas.Gerar(p.Senha!), CriadoEm = agora };
             db.Usuarios.Add(u);
@@ -66,12 +69,17 @@ public static class Acesso
             return Results.Ok(resposta);
         }).RequireRateLimiting("acesso");
 
-        g.MapPost("/entrar", async (PedidoEntrada p, FolegoDb db, HttpContext http, IConfiguration cfg, TimeProvider relogio) =>
+        g.MapPost("/entrar", async (PedidoEntrada p, FolegoDb db, HttpContext http, IConfiguration cfg, TimeProvider relogio, FalhasPorConta falhas) =>
         {
             var email = p.Email?.Trim().ToLowerInvariant();
+            if (falhas.Bloqueada(email)) return Falha(MuitasFalhas, 429);
             var u = await db.Usuarios.SingleOrDefaultAsync(x => x.Email == email);
             if (!Senhas.Conferir(p.Senha ?? "", u?.SenhaHash ?? HashFalso) || u is null)
+            {
+                falhas.Errou(email);
                 return Falha("E-mail ou senha não conferem.", 401);
+            }
+            falhas.Acertou(email);
             var resposta = AbrirSessao(db, u, http, cfg, relogio.GetUtcNow().UtcDateTime);
             await db.SaveChangesAsync();
             return Results.Ok(resposta);
@@ -105,7 +113,7 @@ public static class Acesso
             await db.SaveChangesAsync();
             await t.CommitAsync();
             return Results.Ok(Responder(u, s, novo, http, cfg, agora));
-        });
+        }).RequireRateLimiting("sessao");
 
         g.MapPost("/sair", async (PedidoRenovacao p, FolegoDb db, HttpContext http, TimeProvider relogio) =>
         {
@@ -121,11 +129,17 @@ public static class Acesso
             return Results.NoContent();
         });
 
-        g.MapPost("/senha", async (PedidoSenha p, ClaimsPrincipal eu, FolegoDb db, HttpContext http, IConfiguration cfg, TimeProvider relogio) =>
+        g.MapPost("/senha", async (PedidoSenha p, ClaimsPrincipal eu, FolegoDb db, HttpContext http, IConfiguration cfg, TimeProvider relogio, FalhasPorConta falhas) =>
         {
             var id = eu.UsuarioId();
             var u = await db.Usuarios.SingleAsync(x => x.Id == id);
-            if (!Senhas.Conferir(p.Atual ?? "", u.SenhaHash)) return Falha("A senha atual não confere.");
+            if (falhas.Bloqueada(u.Email)) return Falha(MuitasFalhas, 429);
+            if (!Senhas.Conferir(p.Atual ?? "", u.SenhaHash))
+            {
+                falhas.Errou(u.Email);
+                return Falha("A senha atual não confere.");
+            }
+            falhas.Acertou(u.Email);
             if (Senhas.Problema(p.Nova) is { } fraca) return Falha(fraca);
             var agora = relogio.GetUtcNow().UtcDateTime;
             u.SenhaHash = Senhas.Gerar(p.Nova!);
@@ -137,6 +151,9 @@ public static class Acesso
         }).RequireAuthorization().RequireRateLimiting("acesso");
     }
 
+    private const string MuitasFalhas = "Muitas senhas erradas nesta conta. Espere 15 minutos e tente de novo.";
+    private static bool Iguais(string a, string? b) =>
+        CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(a)), SHA256.HashData(Encoding.UTF8.GetBytes(b ?? "")));
     private static bool EhWeb(HttpContext http) => http.Request.Headers["X-Cliente"] == "web";
     private static string NovoToken() => Base64UrlEncoder.Encode(RandomNumberGenerator.GetBytes(32));
     private static string Resumo(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));

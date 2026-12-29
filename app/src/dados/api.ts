@@ -73,7 +73,7 @@ export class Api {
     return r;
   }
 
-  async estado(): Promise<{ precisaCadastro: boolean; pedeCodigo: boolean }> {
+  async estado(): Promise<{ precisaCadastro: boolean; pedeCodigo: boolean; aceitaConvite?: boolean }> {
     return Api.ler(await this.pedir('/api/acesso/estado'));
   }
 
@@ -97,6 +97,8 @@ export class Api {
       if (!this.cofre.web && !token) throw new SessaoEncerrada();
       const r = await this.pedir('/api/acesso/renovar', { method: 'POST', corpo: { token } });
       if (r.status === 401) throw new SessaoEncerrada();
+      // Servidor ocupado não é sessão encerrada: tenta de novo depois.
+      if (r.status === 429) throw new SemConexao();
       return this.aceitar(await Api.ler(r));
     })().finally(() => { this.renovando = null; });
     return this.renovando;
@@ -122,6 +124,7 @@ export class Api {
       r = await this.pedir(caminho, { ...init, acesso: await this.token() });
       if (r.status === 401) throw new SessaoEncerrada();
     }
+    if (r.status === 429) throw new SemConexao();
     return Api.ler<T>(r);
   }
 

@@ -3,11 +3,11 @@ import { describe, expect, test } from 'vitest';
 import { Api, Recusado, SemConexao, type Cofre } from '../src/dados/api';
 import { BancoSqlite, type Sqlite } from '../src/dados/bancoSqlite';
 import { BancoWeb } from '../src/dados/bancoWeb';
-import { Loja } from '../src/dados/loja';
-import { lancar, type NovoLancamento } from '../src/dominio/acoes';
+import { Loja, proximoLote } from '../src/dados/loja';
+import { lancar, transferir, type NovoLancamento } from '../src/dominio/acoes';
 import { comprar, idFatura, novoCartao } from '../src/dominio/cartoes';
 import { montarVisao } from '../src/dominio/consultas';
-import { gravar, type Lancamento, type Registro } from '../src/dominio/tipos';
+import { gravar, type Conta, type Lancamento, type Registro } from '../src/dominio/tipos';
 
 const HOJE = '2026-12-21';
 
@@ -258,6 +258,13 @@ describe('web', () => {
     await l.iniciar();
     expect(l.estado.fase).toBe('fora');
   });
+});
+
+test('os dois lados de uma transferência vão sempre no mesmo lote', () => {
+  const conta = (id: string) => ({ id }) as Conta;
+  const fila = [...transferir(conta('a'), conta('b'), 1, HOJE), ...transferir(conta('a'), conta('b'), 2, HOJE)].map((a, i) => ({ ...a, id: String(i) }));
+  expect([1, 2, 3, 4, 9].map((n) => proximoLote(fila, n).length)).toEqual([2, 2, 4, 4, 4]);
+  expect(proximoLote([], 5)).toEqual([]);
 });
 
 describe('api', () => {

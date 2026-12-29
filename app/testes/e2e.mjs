@@ -21,7 +21,7 @@ const projeto = path.join(aqui, '..', '..', 'backend', 'src', 'Folego.Api');
 const servidor = spawn('dotnet', [path.join(projeto, 'bin', 'Debug', 'net10.0', 'Folego.Api.dll'), '--webroot', path.join(aqui, '..', 'dist')], {
   cwd: projeto,
   env: {
-    ...process.env, ASPNETCORE_ENVIRONMENT: 'Development', ASPNETCORE_URLS: URL_APP, Acesso__TentativasPorMinuto: '100',
+    ...process.env, ASPNETCORE_ENVIRONMENT: 'Development', ASPNETCORE_URLS: URL_APP, Acesso__TentativasPorMinuto: '100', Acesso__RenovacoesPorMinuto: '1000', Cadastro__Codigo: 'convite-e2e',
     ConnectionStrings__Folego: `Server=127.0.0.1;Port=3307;Database=dbfolego_e2e;User ID=folego;Password=${senhaBanco}`,
   },
 });
@@ -92,6 +92,7 @@ try {
     await cel.goto(URL_APP);
     await cel.getByRole('textbox', { name: 'Seu nome' }).fill('Luiz Teste');
     await cel.getByRole('textbox', { name: 'E-mail' }).fill('luiz@teste.local');
+    await cel.getByRole('textbox', { name: 'Código de convite' }).fill('convite-e2e');
     await cel.getByLabel('Senha').fill('curta');
     await botao(cel, 'Criar acesso').click();
     await texto(cel, 'pelo menos 10 caracteres').waitFor();
@@ -350,7 +351,7 @@ try {
     };
     await nova('Cartão Loja', '900000', '6,5', '45000', 'Cartão (rotativo ou parcelado)');
     // Sozinha, a parcela de R$ 450 não cobre os R$ 585 de juros.
-    await texto(cel, 'os juros comem o pagamento').waitFor();
+    await texto(cel, 'os juros consomem o pagamento').waitFor();
     await foto(cel, '41-divida');
     await nova('Loja', '80000', '1,5', '10000');
     await cel.goto(`${URL_APP}/plano`);
@@ -393,6 +394,36 @@ try {
     await botao(cel, 'Entrar').waitFor();
     await cel.goto(URL_APP);
     await botao(cel, 'Entrar').waitFor();
+  });
+
+  await passo('convite: outra pessoa cria o acesso e não vê nada da primeira', async () => {
+    const outra = await aparelho({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, colorScheme: 'light' });
+    await outra.goto(URL_APP);
+    await botao(outra, 'Tenho um convite').click();
+    await foto(outra, '50-convite');
+    await outra.getByRole('textbox', { name: 'Seu nome' }).fill('Ana Teste');
+    await outra.getByRole('textbox', { name: 'E-mail' }).fill('ana@teste.local');
+    await outra.getByLabel('Senha').fill('fôlego-teste-2');
+    await outra.getByRole('textbox', { name: 'Código de convite' }).fill('errado');
+    await botao(outra, 'Criar acesso').click();
+    await texto(outra, 'Confira o código de convite').waitFor();
+    await outra.getByRole('textbox', { name: 'Código de convite' }).fill('convite-e2e');
+    await botao(outra, 'Criar acesso').click();
+    await outra.getByRole('textbox', { name: 'Qual conta você mais usa?' }).waitFor();
+    // Abrindo de novo, a web baixa tudo o que existe para esta pessoa: só o que nasce com o cadastro.
+    const descida = outra.waitForResponse((r) => r.url().includes('/api/sync?desde=0'));
+    await outra.goto(`${URL_APP}/dividas`);
+    assert.deepEqual(Object.keys((await (await descida).json()).tabelas).sort(), ['categorias', 'configuracoes']);
+    await texto(outra, 'Cadastre empréstimos').waitFor();
+  });
+
+  await passo('arquivos comprimidos e guardados; página sempre conferida', async () => {
+    const pagina = await fetch(URL_APP);
+    assert.match(pagina.headers.get('content-security-policy'), /script-src 'self'/);
+    assert.equal(pagina.headers.get('cache-control'), 'no-cache');
+    const js = await fetch(new URL(/src="([^"]+\.js)"/.exec(await pagina.text())[1], URL_APP), { headers: { 'Accept-Encoding': 'br' } });
+    assert.equal(js.headers.get('content-encoding'), 'br');
+    assert.match(js.headers.get('cache-control'), /immutable/);
   });
 
   console.log(`\nErros no navegador: ${errosPagina.length}`);
