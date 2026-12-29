@@ -1,0 +1,20 @@
+node_modules/
+bin/
+obj/
+dist/
+.expo/
+.env*
+!.env.example
+appsettings.*.local.json
+*.xlsx
+*.sql.gz
+.vs/
+!app/testes/planilhas/*.xlsx
+publicacao/
+*.p7m
+*.pfx
+*.cnf
+
+# So nesta maquina: dados do servidor e das contas
+privado/
+CLAUDE.local.md

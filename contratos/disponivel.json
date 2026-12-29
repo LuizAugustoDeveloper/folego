@@ -1,0 +1,108 @@
+{
+  "descricao": "Casos do cálculo 'Disponível para gastar'. Valores em centavos. Toda implementação do cálculo precisa passar por todos.",
+  "casos": [
+    {
+      "nome": "exemplo da proposta: a receita do dia 28 não cobre o aperto do dia 26",
+      "entrada": {
+        "hoje": "2026-12-21", "saldo": 485000, "aporte": 30000, "margem": 50000, "alertaPorDia": 10000, "incluirPrevistas": false,
+        "itens": [
+          { "natureza": "receber", "vencimento": "2026-12-22", "restante": 120000, "confirmado": true },
+          { "natureza": "pagar", "vencimento": "2026-12-22", "restante": 38000, "confirmado": false },
+          { "natureza": "pagar", "vencimento": "2026-12-23", "restante": 264000, "confirmado": true },
+          { "natureza": "pagar", "vencimento": "2026-12-26", "restante": 189000, "confirmado": true },
+          { "natureza": "receber", "vencimento": "2026-12-28", "restante": 900000, "confirmado": true },
+          { "natureza": "pagar", "vencimento": "2026-12-29", "restante": 115000, "confirmado": true }
+        ]
+      },
+      "esperado": {
+        "ate": "2026-12-31", "disponivel": 34000, "sobraMinima": 34000, "porDia": 4857, "semana": 34000,
+        "diaApertado": "2026-12-27", "aliviaEm": "2026-12-28", "apertoDepois": null, "negativoEm": null,
+        "semaforo": "amarelo", "aReceber": 1020000, "aPagar": 606000, "sobraFinal": 819000
+      }
+    },
+    {
+      "nome": "sem aperto no meio, dá o mesmo que a fórmula do último dia",
+      "entrada": {
+        "hoje": "2026-12-12", "saldo": 500000, "aporte": 0, "margem": 0, "alertaPorDia": 10000, "incluirPrevistas": false,
+        "itens": [{ "natureza": "pagar", "vencimento": "2026-12-20", "restante": 100000, "confirmado": true }]
+      },
+      "esperado": {
+        "ate": "2026-12-31", "disponivel": 400000, "sobraMinima": 400000, "porDia": 20000, "semana": 140000,
+        "diaApertado": "2026-12-31", "aliviaEm": null, "apertoDepois": null, "negativoEm": null,
+        "semaforo": "verde", "aReceber": 0, "aPagar": 100000, "sobraFinal": 400000
+      }
+    },
+    {
+      "nome": "conta vencida pesa hoje, recebimento atrasado não conta e previsto fica de fora",
+      "entrada": {
+        "hoje": "2026-12-30", "saldo": 100000, "aporte": 0, "margem": 0, "alertaPorDia": 10000, "incluirPrevistas": false,
+        "itens": [
+          { "natureza": "pagar", "vencimento": "2026-12-05", "restante": 40000, "confirmado": true },
+          { "natureza": "receber", "vencimento": "2026-12-10", "restante": 500000, "confirmado": true },
+          { "natureza": "receber", "vencimento": "2026-12-30", "restante": 700000, "confirmado": false }
+        ]
+      },
+      "esperado": {
+        "ate": "2026-12-31", "disponivel": 60000, "sobraMinima": 60000, "porDia": 30000, "semana": 60000,
+        "diaApertado": "2026-12-31", "aliviaEm": null, "apertoDepois": null, "negativoEm": null,
+        "semaforo": "verde", "aReceber": 0, "aPagar": 40000, "sobraFinal": 60000
+      }
+    },
+    {
+      "nome": "previstas entram quando a pessoa escolhe",
+      "entrada": {
+        "hoje": "2026-12-30", "saldo": 100000, "aporte": 0, "margem": 0, "alertaPorDia": 10000, "incluirPrevistas": true,
+        "itens": [{ "natureza": "receber", "vencimento": "2026-12-30", "restante": 700000, "confirmado": false }]
+      },
+      "esperado": {
+        "ate": "2026-12-31", "disponivel": 800000, "sobraMinima": 800000, "porDia": 400000, "semana": 800000,
+        "diaApertado": "2026-12-31", "aliviaEm": null, "apertoDepois": null, "negativoEm": null,
+        "semaforo": "verde", "aReceber": 700000, "aPagar": 0, "sobraFinal": 800000
+      }
+    },
+    {
+      "nome": "saldo no cheque especial: disponível zero e o tamanho da falta",
+      "entrada": {
+        "hoje": "2026-12-21", "saldo": -50000, "aporte": 0, "margem": 20000, "alertaPorDia": 10000, "incluirPrevistas": false,
+        "itens": [
+          { "natureza": "pagar", "vencimento": "2026-12-26", "restante": 120000, "confirmado": true },
+          { "natureza": "receber", "vencimento": "2026-12-28", "restante": 900000, "confirmado": true }
+        ]
+      },
+      "esperado": {
+        "ate": "2026-12-31", "disponivel": 0, "sobraMinima": -190000, "porDia": 0, "semana": 0,
+        "diaApertado": "2026-12-27", "aliviaEm": "2026-12-28", "apertoDepois": null,
+        "negativoEm": { "data": "2026-12-21", "saldo": -50000 },
+        "semaforo": "vermelho", "aReceber": 900000, "aPagar": 120000, "sobraFinal": 710000
+      }
+    },
+    {
+      "nome": "fim de mês com folga, mas o aluguel do dia 5 aperta: amarelo",
+      "entrada": {
+        "hoje": "2026-12-31", "saldo": 300000, "aporte": 0, "margem": 0, "alertaPorDia": 10000, "incluirPrevistas": false,
+        "itens": [{ "natureza": "pagar", "vencimento": "2027-01-05", "restante": 420000, "confirmado": true }]
+      },
+      "esperado": {
+        "ate": "2026-12-31", "disponivel": 300000, "sobraMinima": 300000, "porDia": 300000, "semana": 300000,
+        "diaApertado": "2026-12-31", "aliviaEm": null, "apertoDepois": { "data": "2027-01-05", "sobra": -120000 },
+        "negativoEm": { "data": "2027-01-05", "saldo": -120000 },
+        "semaforo": "amarelo", "aReceber": 0, "aPagar": 0, "sobraFinal": 300000
+      }
+    },
+    {
+      "nome": "entrada e saída no mesmo dia se compensam",
+      "entrada": {
+        "hoje": "2026-12-22", "saldo": 20000, "aporte": 0, "margem": 0, "alertaPorDia": 1000, "incluirPrevistas": false,
+        "itens": [
+          { "natureza": "pagar", "vencimento": "2026-12-28", "restante": 90000, "confirmado": true },
+          { "natureza": "receber", "vencimento": "2026-12-28", "restante": 100000, "confirmado": true }
+        ]
+      },
+      "esperado": {
+        "ate": "2026-12-31", "disponivel": 20000, "sobraMinima": 20000, "porDia": 3333, "semana": 20000,
+        "diaApertado": "2026-12-27", "aliviaEm": "2026-12-28", "apertoDepois": null, "negativoEm": null,
+        "semaforo": "verde", "aReceber": 100000, "aPagar": 90000, "sobraFinal": 30000
+      }
+    }
+  ]
+}

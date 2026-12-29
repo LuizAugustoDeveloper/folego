@@ -1,0 +1,509 @@
+{
+ "descricao": "Plano de quitação calculado por contratos/quitacao.py (frações exatas). Valores em centavos; jurosMes em centésimos de ponto percentual. O primeiro mês do plano é 'inicio' + 1.",
+ "casos": [
+  {
+   "nome": "uma dívida: R$ 10.000 a 2% com parcela de R$ 500 (avalanche)",
+   "inicio": "2027-01-01",
+   "extra": 0,
+   "estrategia": "avalanche",
+   "dividas": [
+    {
+     "id": "a",
+     "nome": "a",
+     "saldo": 1000000,
+     "jurosMes": 200,
+     "parcelaMinima": 50000
+    }
+   ],
+   "esperado": {
+    "dividas": {
+     "a": {
+      "meses": 26,
+      "quitadaEm": "2029-03-01",
+      "juros": 289875,
+      "pago": 1289875
+     }
+    },
+    "juros": 289875,
+    "pago": 1289875,
+    "meses": 26,
+    "fim": "2029-03-01"
+   }
+  },
+  {
+   "nome": "uma dívida: R$ 10.000 a 2% com parcela de R$ 500 (bolaDeNeve)",
+   "inicio": "2027-01-01",
+   "extra": 0,
+   "estrategia": "bolaDeNeve",
+   "dividas": [
+    {
+     "id": "a",
+     "nome": "a",
+     "saldo": 1000000,
+     "jurosMes": 200,
+     "parcelaMinima": 50000
+    }
+   ],
+   "esperado": {
+    "dividas": {
+     "a": {
+      "meses": 26,
+      "quitadaEm": "2029-03-01",
+      "juros": 289875,
+      "pago": 1289875
+     }
+    },
+    "juros": 289875,
+    "pago": 1289875,
+    "meses": 26,
+    "fim": "2029-03-01"
+   }
+  },
+  {
+   "nome": "parcela que não cobre os juros nunca acaba (avalanche)",
+   "inicio": "2027-01-01",
+   "extra": 0,
+   "estrategia": "avalanche",
+   "dividas": [
+    {
+     "id": "a",
+     "nome": "a",
+     "saldo": 1000000,
+     "jurosMes": 500,
+     "parcelaMinima": 40000
+    }
+   ],
+   "esperado": {
+    "dividas": {
+     "a": {
+      "meses": null,
+      "quitadaEm": null,
+      "juros": 50000,
+      "pago": 40000
+     }
+    },
+    "juros": 50000,
+    "pago": 40000,
+    "meses": null,
+    "fim": null
+   }
+  },
+  {
+   "nome": "parcela que não cobre os juros nunca acaba (bolaDeNeve)",
+   "inicio": "2027-01-01",
+   "extra": 0,
+   "estrategia": "bolaDeNeve",
+   "dividas": [
+    {
+     "id": "a",
+     "nome": "a",
+     "saldo": 1000000,
+     "jurosMes": 500,
+     "parcelaMinima": 40000
+    }
+   ],
+   "esperado": {
+    "dividas": {
+     "a": {
+      "meses": null,
+      "quitadaEm": null,
+      "juros": 50000,
+      "pago": 40000
+     }
+    },
+    "juros": 50000,
+    "pago": 40000,
+    "meses": null,
+    "fim": null
+   }
+  },
+  {
+   "nome": "sem juros: o extra só muda a ordem (avalanche)",
+   "inicio": "2027-01-01",
+   "extra": 30000,
+   "estrategia": "avalanche",
+   "dividas": [
+    {
+     "id": "a",
+     "nome": "a",
+     "saldo": 300000,
+     "jurosMes": 0,
+     "parcelaMinima": 50000
+    },
+    {
+     "id": "b",
+     "nome": "b",
+     "saldo": 120000,
+     "jurosMes": 0,
+     "parcelaMinima": 20000
+    }
+   ],
+   "esperado": {
+    "dividas": {
+     "a": {
+      "meses": 5,
+      "quitadaEm": "2027-06-01",
+      "juros": 0,
+      "pago": 300000
+     },
+     "b": {
+      "meses": 3,
+      "quitadaEm": "2027-04-01",
+      "juros": 0,
+      "pago": 120000
+     }
+    },
+    "juros": 0,
+    "pago": 420000,
+    "meses": 5,
+    "fim": "2027-06-01"
+   }
+  },
+  {
+   "nome": "sem juros: o extra só muda a ordem (bolaDeNeve)",
+   "inicio": "2027-01-01",
+   "extra": 30000,
+   "estrategia": "bolaDeNeve",
+   "dividas": [
+    {
+     "id": "a",
+     "nome": "a",
+     "saldo": 300000,
+     "jurosMes": 0,
+     "parcelaMinima": 50000
+    },
+    {
+     "id": "b",
+     "nome": "b",
+     "saldo": 120000,
+     "jurosMes": 0,
+     "parcelaMinima": 20000
+    }
+   ],
+   "esperado": {
+    "dividas": {
+     "a": {
+      "meses": 5,
+      "quitadaEm": "2027-06-01",
+      "juros": 0,
+      "pago": 300000
+     },
+     "b": {
+      "meses": 3,
+      "quitadaEm": "2027-04-01",
+      "juros": 0,
+      "pago": 120000
+     }
+    },
+    "juros": 0,
+    "pago": 420000,
+    "meses": 5,
+    "fim": "2027-06-01"
+   }
+  },
+  {
+   "nome": "várias dívidas, juros diferentes, com extra (avalanche)",
+   "inicio": "2027-01-01",
+   "extra": 50000,
+   "estrategia": "avalanche",
+   "dividas": [
+    {
+     "id": "cheque",
+     "nome": "cheque",
+     "saldo": 570000,
+     "jurosMes": 800,
+     "parcelaMinima": 0
+    },
+    {
+     "id": "cartao",
+     "nome": "cartao",
+     "saldo": 361315,
+     "jurosMes": 1200,
+     "parcelaMinima": 30000
+    },
+    {
+     "id": "emprestimo",
+     "nome": "emprestimo",
+     "saldo": 2500000,
+     "jurosMes": 180,
+     "parcelaMinima": 129900
+    },
+    {
+     "id": "neon",
+     "nome": "neon",
+     "saldo": 441800,
+     "jurosMes": 500,
+     "parcelaMinima": 40000
+    }
+   ],
+   "esperado": {
+    "dividas": {
+     "cheque": {
+      "meses": 27,
+      "quitadaEm": "2029-04-01",
+      "juros": 1650415,
+      "pago": 2220415
+     },
+     "cartao": {
+      "meses": 7,
+      "quitadaEm": "2027-08-01",
+      "juros": 190317,
+      "pago": 551632
+     },
+     "emprestimo": {
+      "meses": 24,
+      "quitadaEm": "2029-01-01",
+      "juros": 596879,
+      "pago": 3096879
+     },
+     "neon": {
+      "meses": 17,
+      "quitadaEm": "2028-06-01",
+      "juros": 217202,
+      "pago": 659002
+     }
+    },
+    "juros": 2654813,
+    "pago": 6527928,
+    "meses": 27,
+    "fim": "2029-04-01"
+   }
+  },
+  {
+   "nome": "várias dívidas, juros diferentes, com extra (bolaDeNeve)",
+   "inicio": "2027-01-01",
+   "extra": 50000,
+   "estrategia": "bolaDeNeve",
+   "dividas": [
+    {
+     "id": "cheque",
+     "nome": "cheque",
+     "saldo": 570000,
+     "jurosMes": 800,
+     "parcelaMinima": 0
+    },
+    {
+     "id": "cartao",
+     "nome": "cartao",
+     "saldo": 361315,
+     "jurosMes": 1200,
+     "parcelaMinima": 30000
+    },
+    {
+     "id": "emprestimo",
+     "nome": "emprestimo",
+     "saldo": 2500000,
+     "jurosMes": 180,
+     "parcelaMinima": 129900
+    },
+    {
+     "id": "neon",
+     "nome": "neon",
+     "saldo": 441800,
+     "jurosMes": 500,
+     "parcelaMinima": 40000
+    }
+   ],
+   "esperado": {
+    "dividas": {
+     "cheque": {
+      "meses": 29,
+      "quitadaEm": "2029-06-01",
+      "juros": 2313484,
+      "pago": 2883484
+     },
+     "cartao": {
+      "meses": 7,
+      "quitadaEm": "2027-08-01",
+      "juros": 190317,
+      "pago": 551632
+     },
+     "emprestimo": {
+      "meses": 19,
+      "quitadaEm": "2028-08-01",
+      "juros": 531808,
+      "pago": 3031808
+     },
+     "neon": {
+      "meses": 10,
+      "quitadaEm": "2027-11-01",
+      "juros": 161210,
+      "pago": 603010
+     }
+    },
+    "juros": 3196819,
+    "pago": 7069934,
+    "meses": 29,
+    "fim": "2029-06-01"
+   }
+  },
+  {
+   "nome": "a de menor saldo tem juros menores: avalanche e bola de neve divergem (avalanche)",
+   "inicio": "2027-01-01",
+   "extra": 20000,
+   "estrategia": "avalanche",
+   "dividas": [
+    {
+     "id": "pequena",
+     "nome": "pequena",
+     "saldo": 80000,
+     "jurosMes": 150,
+     "parcelaMinima": 10000
+    },
+    {
+     "id": "grande",
+     "nome": "grande",
+     "saldo": 900000,
+     "jurosMes": 650,
+     "parcelaMinima": 45000
+    },
+    {
+     "id": "media",
+     "nome": "media",
+     "saldo": 300000,
+     "jurosMes": 300,
+     "parcelaMinima": 20000
+    }
+   ],
+   "esperado": {
+    "dividas": {
+     "pequena": {
+      "meses": 9,
+      "quitadaEm": "2027-10-01",
+      "juros": 5878,
+      "pago": 85878
+     },
+     "grande": {
+      "meses": 27,
+      "quitadaEm": "2029-04-01",
+      "juros": 1126280,
+      "pago": 2026280
+     },
+     "media": {
+      "meses": 21,
+      "quitadaEm": "2028-10-01",
+      "juros": 104555,
+      "pago": 404555
+     }
+    },
+    "juros": 1236713,
+    "pago": 2516713,
+    "meses": 27,
+    "fim": "2029-04-01"
+   }
+  },
+  {
+   "nome": "a de menor saldo tem juros menores: avalanche e bola de neve divergem (bolaDeNeve)",
+   "inicio": "2027-01-01",
+   "extra": 20000,
+   "estrategia": "bolaDeNeve",
+   "dividas": [
+    {
+     "id": "pequena",
+     "nome": "pequena",
+     "saldo": 80000,
+     "jurosMes": 150,
+     "parcelaMinima": 10000
+    },
+    {
+     "id": "grande",
+     "nome": "grande",
+     "saldo": 900000,
+     "jurosMes": 650,
+     "parcelaMinima": 45000
+    },
+    {
+     "id": "media",
+     "nome": "media",
+     "saldo": 300000,
+     "jurosMes": 300,
+     "parcelaMinima": 20000
+    }
+   ],
+   "esperado": {
+    "dividas": {
+     "pequena": {
+      "meses": 3,
+      "quitadaEm": "2027-04-01",
+      "juros": 2298,
+      "pago": 82298
+     },
+     "grande": {
+      "meses": 29,
+      "quitadaEm": "2029-06-01",
+      "juros": 1408092,
+      "pago": 2308092
+     },
+     "media": {
+      "meses": 9,
+      "quitadaEm": "2027-10-01",
+      "juros": 52702,
+      "pago": 352702
+     }
+    },
+    "juros": 1463092,
+    "pago": 2743092,
+    "meses": 29,
+    "fim": "2029-06-01"
+   }
+  },
+  {
+   "nome": "meio centavo de juros sobe (avalanche)",
+   "inicio": "2027-01-01",
+   "extra": 0,
+   "estrategia": "avalanche",
+   "dividas": [
+    {
+     "id": "a",
+     "nome": "a",
+     "saldo": 12345,
+     "jurosMes": 250,
+     "parcelaMinima": 5000
+    }
+   ],
+   "esperado": {
+    "dividas": {
+     "a": {
+      "meses": 3,
+      "quitadaEm": "2027-04-01",
+      "juros": 571,
+      "pago": 12916
+     }
+    },
+    "juros": 571,
+    "pago": 12916,
+    "meses": 3,
+    "fim": "2027-04-01"
+   }
+  },
+  {
+   "nome": "meio centavo de juros sobe (bolaDeNeve)",
+   "inicio": "2027-01-01",
+   "extra": 0,
+   "estrategia": "bolaDeNeve",
+   "dividas": [
+    {
+     "id": "a",
+     "nome": "a",
+     "saldo": 12345,
+     "jurosMes": 250,
+     "parcelaMinima": 5000
+    }
+   ],
+   "esperado": {
+    "dividas": {
+     "a": {
+      "meses": 3,
+      "quitadaEm": "2027-04-01",
+      "juros": 571,
+      "pago": 12916
+     }
+    },
+    "juros": 571,
+    "pago": 12916,
+    "meses": 3,
+    "fim": "2027-04-01"
+   }
+  }
+ ]
+}
