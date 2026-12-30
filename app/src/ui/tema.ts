@@ -5,6 +5,8 @@ export interface Cores {
   verde: string; verdeSuave: string;
   amarelo: string; amareloSuave: string;
   vermelho: string; vermelhoSuave: string;
+  /** O cartão principal da tela inicial. */
+  destaque: string; sobreDestaque: string; apoioDestaque: string; linhaDestaque: string;
 }
 
 export const claro: Cores = {
@@ -14,6 +16,7 @@ export const claro: Cores = {
   verde: '#23694A', verdeSuave: '#DDF0E5',
   amarelo: '#7A5200', amareloSuave: '#FBEFD0',
   vermelho: '#A23A2E', vermelhoSuave: '#FBE5E0',
+  destaque: '#175A52', sobreDestaque: '#FFFFFF', apoioDestaque: '#CBE4DF', linhaDestaque: '#3B766F',
 };
 
 export const escuro: Cores = {
@@ -23,6 +26,7 @@ export const escuro: Cores = {
   verde: '#8FD8AF', verdeSuave: '#1C3629',
   amarelo: '#F0CB7C', amareloSuave: '#3A2F17',
   vermelho: '#F2A99D', vermelhoSuave: '#43251F',
+  destaque: '#1A413B', sobreDestaque: '#F1F8F6', apoioDestaque: '#B5D2CB', linhaDestaque: '#35605A',
 };
 
 /** Cor das categorias: [claro, escuro]. */

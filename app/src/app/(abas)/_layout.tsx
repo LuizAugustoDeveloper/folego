@@ -2,7 +2,7 @@ import { Redirect, Tabs } from 'expo-router';
 import { View } from 'react-native';
 import { useVisao } from '../../contexto';
 import { useLargo } from '../../ui/kit';
-import { BotaoMais, Navegacao } from '../../ui/Navegacao';
+import { Navegacao } from '../../ui/Navegacao';
 
 export default function Abas() {
   const { config, contas } = useVisao();
@@ -22,7 +22,6 @@ export default function Abas() {
         <Tabs.Screen name="reserva" options={{ title: 'Reserva' }} />
         <Tabs.Screen name="mais" options={{ title: 'Mais' }} />
       </Tabs>
-      <BotaoMais />
     </View>
   );
 }

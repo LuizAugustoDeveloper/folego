@@ -43,8 +43,9 @@ export function Navegacao({ state, emitter, navigateToTab }: PropsBarra) {
   });
   if (!largo) {
     return (
-      <View role="tablist" style={{ flexDirection: 'row', backgroundColor: cores.cartao, borderTopWidth: 1, borderColor: cores.linha, paddingBottom: margens.bottom }}>
-        {itens}
+      <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: cores.cartao, borderTopWidth: 1, borderColor: cores.linha, paddingBottom: margens.bottom }}>
+        <View role="tablist" style={{ flex: 1, flexDirection: 'row' }}>{itens}</View>
+        <BotaoMais />
       </View>
     );
   }
@@ -57,19 +58,15 @@ export function Navegacao({ state, emitter, navigateToTab }: PropsBarra) {
   );
 }
 
-export function BotaoMais() {
+/** Fica na barra, e não flutuando sobre a tela, para nunca cobrir um valor. */
+function BotaoMais() {
   const { cores } = useFolego();
-  const margens = useSafeAreaInsets();
-  if (useLargo()) return null;
   return (
     <Pressable
       role="button" aria-label="Adicionar lançamento" onPress={() => router.push('/novo')}
-      style={({ pressed }) => ({
-        position: 'absolute', right: 20, bottom: 76 + margens.bottom, width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center',
-        backgroundColor: cores.marca, opacity: pressed ? 0.85 : 1, boxShadow: '0 6px 16px rgba(10, 40, 36, 0.28)',
-      })}
+      style={({ pressed }) => ({ width: 52, height: 52, borderRadius: 26, marginHorizontal: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: cores.marca, opacity: pressed ? 0.85 : 1 })}
     >
-      <Plus size={30} color={cores.sobreMarca} />
+      <Plus size={28} color={cores.sobreMarca} />
     </Pressable>
   );
 }

@@ -125,6 +125,7 @@ try {
     await texto(cel, 'Você pode gastar até R$ 48/dia até domingo, 27. Na segunda alivia.').waitFor();
     assert.ok(await cel.getByText('R$ 340', { exact: true }).count() >= 2);
     await texto(cel, 'Carro 19/60').waitFor();
+    await cel.getByRole('link', { name: /^Energia\s*Vence amanhã, estimado em R\$ 380,00/ }).waitFor();
     await foto(cel, '03-inicio');
     await texto(cel, 'Ver como calculamos').click();
     await texto(cel, 'a sobra seria R$ 8.190,00').waitFor();
@@ -201,6 +202,31 @@ try {
     await web.keyboard.press('Enter');
     await botao(web, 'Mudar valor de Energia: R$ 412,37').waitFor();
     await foto(web, '09-web-pagar');
+  });
+
+  await passo('início novo: o que fazer hoje e projeção de 30, 60 e 90 dias', async () => {
+    for (const [p, nome, largura] of [[cel, 'celular', 390], [web, 'web', 1360]]) {
+      await p.goto(URL_APP);
+      await p.setViewportSize({ width: largura, height: nome === 'web' ? 1300 : 2300 });
+      await texto(p, 'R$ 99,90 para pagar').waitFor();
+      await foto(p, `53-inicio-${nome}`);
+      // O ponto mais baixo menos a reserva já separada e a margem é o disponível da tela: R$ 240.
+      await texto(p, 'Ponto mais baixo').waitFor();
+      await p.getByRole('img', { name: /Ponto mais baixo: R\$ 7\d\d,\d\d, Domingo, 27/ }).waitFor();
+      await opcao(p, '90 dias').click();
+      await texto(p, 'Daqui a 90 dias').waitFor();
+      const grafico = p.getByRole('img', { name: /Saldo previsto por 90 dias/ });
+      const caixa = await grafico.boundingBox();
+      // Segundo dia (amanhã): entra Beta, sai Energia.
+      await grafico.click({ position: { x: (caixa.width / 91) * 1.5, y: 60 } });
+      await texto(p, 'entra R$ 1.200,00 · sai').waitFor();
+      await foto(p, `54-projecao-${nome}`);
+      await botao(p, 'Ver dia a dia em lista').click();
+      await p.getByRole('list', { name: 'Projeção dia a dia' }).waitFor();
+      await botao(p, 'Fechar lista').click();
+    }
+    await cel.setViewportSize({ width: 390, height: 844 });
+    await web.setViewportSize({ width: 1360, height: 860 });
   });
 
   await passo('conferir saldo pergunta o que já aconteceu', async () => {
@@ -388,6 +414,10 @@ try {
     await cel.goto(URL_APP);
     await cel.getByRole('link', { name: /^Reserva/ }).last().scrollIntoViewIfNeeded();
     await foto(cel, '44-inicio-resumo');
+    await cel.setViewportSize({ width: 390, height: 2600 });
+    await cel.getByRole('img', { name: /Ponto mais baixo: − R\$/ }).waitFor();
+    await foto(cel, '55-projecao-faltando');
+    await cel.setViewportSize({ width: 390, height: 844 });
   });
 
   await passo('sair encerra a sessão', async () => {

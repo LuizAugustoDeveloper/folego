@@ -9,7 +9,7 @@ import { CORES_CATEGORIA, FONTE, LARGO, type Cores } from './tema';
 
 export const useLargo = () => useWindowDimensions().width >= LARGO;
 
-type Tom = 'texto' | 'apoio' | 'marca' | 'verde' | 'amarelo' | 'vermelho' | 'sobreMarca';
+type Tom = 'texto' | 'apoio' | 'marca' | 'verde' | 'amarelo' | 'vermelho' | 'sobreMarca' | 'sobreDestaque' | 'apoioDestaque';
 const TIPOS = {
   numero: { fontFamily: FONTE.pesada, fontSize: 56, lineHeight: 66, letterSpacing: -1.5 },
   grande: { fontFamily: FONTE.pesada, fontSize: 32, lineHeight: 40, letterSpacing: -0.5 },
@@ -75,17 +75,17 @@ export function Tela({ titulo, voltar, acao, children, largura = 640, rodape }: 
 
 export const fechar = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
-export function Cartao({ children, style, tom }: { children: ReactNode; style?: StyleProp<ViewStyle>; tom?: 'amareloSuave' | 'vermelhoSuave' | 'marcaSuave' }) {
+export function Cartao({ children, style, tom }: { children: ReactNode; style?: StyleProp<ViewStyle>; tom?: 'amareloSuave' | 'vermelhoSuave' | 'marcaSuave' | 'destaque' }) {
   const { cores } = useFolego();
   return <View style={[e.cartao, { backgroundColor: cores[tom ?? 'cartao'] }, style]}>{children}</View>;
 }
 
 export function Botao({ titulo, onPress, tipo = 'cheio', icone: Icone, desligado, ocupado }: {
-  titulo: string; onPress: () => void; tipo?: 'cheio' | 'suave' | 'texto' | 'perigo'; icone?: LucideIcon; desligado?: boolean; ocupado?: boolean;
+  titulo: string; onPress: () => void; tipo?: 'cheio' | 'suave' | 'texto' | 'perigo' | 'destaque'; icone?: LucideIcon; desligado?: boolean; ocupado?: boolean;
 }) {
   const { cores } = useFolego();
-  const fundo = { cheio: cores.marca, suave: cores.marcaSuave, texto: 'transparent', perigo: cores.vermelhoSuave }[tipo];
-  const frente = { cheio: cores.sobreMarca, suave: cores.marca, texto: cores.marca, perigo: cores.vermelho }[tipo];
+  const fundo = { cheio: cores.marca, suave: cores.marcaSuave, texto: 'transparent', perigo: cores.vermelhoSuave, destaque: cores.sobreDestaque }[tipo];
+  const frente = { cheio: cores.sobreMarca, suave: cores.marca, texto: cores.marca, perigo: cores.vermelho, destaque: cores.destaque }[tipo];
   const parado = desligado || ocupado;
   return (
     <Pressable

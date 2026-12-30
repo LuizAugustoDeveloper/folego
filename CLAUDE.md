@@ -31,6 +31,8 @@ comandos em `README.md`.
   `configuracoes` precisa de valor padrão na migration (senão as linhas antigas ficam com "" ou 0).
 - Gasto essencial soma também as parcelas do cartão em categoria essencial, no mês da fatura, sem contar a fatura duas vezes.
   Categoria arquivada continua essencial no que já passou (`visao.essenciais`).
+- Projeção (`dominio/projecao.ts`) usa as mesmas regras do disponível: até o fim do mês, o ponto mais baixo menos a margem é a
+  `sobraMinima`, e há teste disso com meses sorteados. Mudou uma regra em `calculo.ts`, mude nela também. "O que preciso fazer hoje?" sai de `dominio/hoje.ts`.
 - Textos acolhedores, sem culpa. Nada de "saldo negativo!".
 
 ## Arquitetura
