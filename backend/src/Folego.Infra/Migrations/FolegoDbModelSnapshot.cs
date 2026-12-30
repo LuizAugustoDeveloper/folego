@@ -177,6 +177,10 @@ namespace Folego.Infra.Migrations
                         .HasColumnType("char(36)")
                         .HasColumnName("categoria_id");
 
+                    b.Property<Guid?>("ComprovanteId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("comprovante_id");
+
                     b.Property<DateTime>("CriadoEm")
                         .HasColumnType("datetime(6)")
                         .HasColumnName("criado_em");
@@ -229,6 +233,32 @@ namespace Folego.Infra.Migrations
                     b.HasIndex("UsuarioId", "SeqSync");
 
                     b.ToTable("compras");
+                });
+
+            modelBuilder.Entity("Folego.Dominio.Comprovante", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("criado_em");
+
+                    b.Property<byte[]>("Imagem")
+                        .IsRequired()
+                        .HasColumnType("mediumblob")
+                        .HasColumnName("imagem");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("usuario_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UsuarioId");
+
+                    b.ToTable("comprovantes");
                 });
 
             modelBuilder.Entity("Folego.Dominio.Configuracao", b =>
@@ -973,6 +1003,15 @@ namespace Folego.Infra.Migrations
                         .HasForeignKey("CategoriaId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("Folego.Dominio.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Folego.Dominio.Comprovante", b =>
+                {
                     b.HasOne("Folego.Dominio.Usuario", null)
                         .WithMany()
                         .HasForeignKey("UsuarioId")

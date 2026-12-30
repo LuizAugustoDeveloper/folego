@@ -96,13 +96,14 @@ export interface NovaCompra {
   parcelas: number;
   parcelaInicial: number;
   categoriaId: string | null;
+  comprovanteId?: string | null;
 }
 
 export function comprar(dados: Dados, n: NovaCompra): Alteracao[] {
   const compra: Compra = {
     id: novoId(), excluido: false, cartaoId: n.cartao.id, descricao: n.descricao.trim(), data: n.data,
     valorTotal: n.valorTotal, parcelas: n.parcelas, parcelaInicial: n.parcelaInicial,
-    primeiraFatura: faturaDaCompra(n.cartao, n.data), categoriaId: n.categoriaId,
+    primeiraFatura: faturaDaCompra(n.cartao, n.data), categoriaId: n.categoriaId, comprovanteId: n.comprovanteId ?? null,
   };
   // A fatura vem antes da compra: o servidor confere que o que é apontado já existe.
   return [...completarFaturas(dados, [compra]), gravar('compras', compra)];

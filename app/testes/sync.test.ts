@@ -23,6 +23,9 @@ class Servidor {
   perderResposta = false;
   aoEnviar: (() => Promise<void>) | null = null;
   renovacoes = 0;
+  fotos = new Map<string, string>();
+  /** Resposta para o envio de fotos: 404 é o servidor de versão anterior. */
+  respostaFoto = 204;
 
   fetch = (async (url: string, init: { body?: string }) => {
     if (!this.ligado) throw new TypeError('rede');
@@ -35,6 +38,16 @@ class Servidor {
     }
     if (caminho === '/api/acesso/sair') return new Response(null, { status: 204 });
     if (!this.sessaoValida) return json({ mensagem: 'x' }, 401);
+    if (caminho === '/api/comprovantes') {
+      const f = JSON.parse(init.body!) as { id: string; imagem: string };
+      if (this.respostaFoto !== 204) return json({ mensagem: 'não serve.' }, this.respostaFoto);
+      this.fotos.set(f.id, f.imagem);
+      return new Response(null, { status: 204 });
+    }
+    if (caminho.startsWith('/api/comprovantes/')) {
+      const imagem = this.fotos.get(caminho.split('/').at(-1)!);
+      return imagem ? json({ imagem }) : json({ mensagem: 'x' }, 404);
+    }
     if (init.body) {
       const lote = JSON.parse(init.body) as { id: string; tabela: string; op: string; dados: Registro }[];
       await this.aoEnviar?.();
@@ -107,6 +120,59 @@ describe('celular', () => {
     const fatura = idFatura(cartao.id, '2027-01-01');
     expect([...s.linhas.values()].filter((l) => l.tabela === 'lancamentos').map((l) => l.dados.id)).toEqual([fatura]);
     for (const c of [a, b]) expect(montarVisao(c.loja.estado.dados, HOJE).porId.get(fatura)!.valor).toBe(380_00);
+  });
+
+  const comFoto = async (c: Awaited<ReturnType<typeof dentro>>) => {
+    const cartao = { ...novoCartao(), nome: 'Nubank', diaFechamento: 3, diaVencimento: 10 };
+    await c.loja.gravar([gravar('cartoes', cartao)]);
+    const compra = comprar(c.loja.estado.dados, { cartao, descricao: 'Mercado', data: HOJE, valorTotal: 90_00, parcelas: 1, parcelaInicial: 1, categoriaId: null, comprovanteId: 'f1' });
+    await c.loja.gravar(compra, { id: 'f1', imagem: '/9j/AAAA' });
+  };
+
+  test('compra com foto sem rede: sobrevive a fechar o app, sobe e outro aparelho vê', async () => {
+    const s = new Servidor();
+    const c = await dentro(s);
+    s.ligado = false;
+    await comFoto(c);
+    await c.loja.sincronizar();
+    expect(c.loja.estado).toMatchObject({ conexao: 'offline', pendentes: 4 });
+
+    const reaberto = celular(s, c.arquivo, c.cofre);
+    await reaberto.loja.iniciar();
+    expect(await reaberto.loja.foto('f1')).toBe('/9j/AAAA');
+    s.ligado = true;
+    await reaberto.loja.sincronizar();
+    await reaberto.loja.sincronizar();
+    expect(reaberto.loja.estado).toMatchObject({ conexao: 'em-dia', pendentes: 0, recusas: [] });
+    expect(c.arquivo.prepare('SELECT COUNT(*) AS n FROM fotos').get()).toEqual({ n: 0 });
+
+    const outro = await dentro(s);
+    const compra = [...outro.loja.estado.dados.compras.values()][0]!;
+    expect(await outro.loja.foto(compra.comprovanteId!)).toBe('/9j/AAAA');
+  });
+
+  test('foto recusada não leva a compra junto; servidor antigo não faz perder a foto', async () => {
+    const s = new Servidor();
+    const c = await dentro(s);
+    s.respostaFoto = 404;
+    await comFoto(c);
+    await c.loja.sincronizar();
+    expect(c.loja.estado).toMatchObject({ conexao: 'em-dia', pendentes: 1, recusas: [] });
+    s.respostaFoto = 413;
+    await c.loja.sincronizar();
+    expect(c.loja.estado).toMatchObject({ conexao: 'em-dia', pendentes: 0, recusas: ['Foto do comprovante: não serve.'] });
+    expect(c.loja.estado.dados.compras.size).toBe(1);
+  });
+
+  test('sair com foto esperando envio avisa antes de perder', async () => {
+    const s = new Servidor();
+    const c = await dentro(s);
+    s.respostaFoto = 404;
+    await comFoto(c);
+    await c.loja.sincronizar();
+    expect(await c.loja.sair()).toBe(1);
+    expect(await c.loja.sair(true)).toBe(0);
+    expect(c.arquivo.prepare('SELECT COUNT(*) AS n FROM fotos').get()).toEqual({ n: 0 });
   });
 
   test('lança sem rede, sobrevive a fechar o app e sobe quando a rede volta', async () => {
@@ -251,6 +317,23 @@ describe('web', () => {
     expect(a.getItem('folego.fila')).toBeNull();
   });
 
+  test('fechar a aba sem rede não perde a foto, mesmo com a fila já enviada', async () => {
+    const s = new Servidor();
+    const a = area();
+    const l1 = web(s, a);
+    await l1.iniciar();
+    s.respostaFoto = 404;
+    await l1.gravar(novo(), { id: 'f1', imagem: '/9j/AAAA' });
+    await l1.sincronizar();
+    expect(a.getItem('folego.fila')).toBeNull();
+    s.respostaFoto = 204;
+    const l2 = web(s, a);
+    await l2.iniciar();
+    expect(l2.estado).toMatchObject({ pendentes: 0, conexao: 'em-dia' });
+    expect(s.fotos.get('f1')).toBe('/9j/AAAA');
+    expect(a.getItem('folego.fotos')).toBeNull();
+  });
+
   test('sem sessão, vai para a entrada', async () => {
     const s = new Servidor();
     s.sessaoValida = false;
@@ -279,6 +362,6 @@ describe('api', () => {
   test('erro do servidor é falta de conexão; recusa traz a mensagem', async () => {
     const com = (status: number, corpo: unknown) => new Api('http://x', cofreMemoria(), (async () => new Response(JSON.stringify(corpo), { status })) as unknown as typeof fetch);
     await expect(com(503, {}).entrar('a', 'b')).rejects.toBeInstanceOf(SemConexao);
-    await expect(com(401, { mensagem: 'E-mail ou senha não conferem.' }).entrar('a', 'b')).rejects.toThrow(new Recusado('E-mail ou senha não conferem.'));
+    await expect(com(401, { mensagem: 'E-mail ou senha não conferem.' }).entrar('a', 'b')).rejects.toThrow(new Recusado('E-mail ou senha não conferem.', 401));
   });
 });

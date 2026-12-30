@@ -3,8 +3,8 @@ import { completarFaturas } from '../dominio/cartoes';
 import { hojeLocal } from '../dominio/datas';
 import { novoId } from '../dominio/ids';
 import { dadosVazios, NOMES_TABELAS, type Alteracao, type Dados, type NomeTabela, type Registro } from '../dominio/tipos';
-import { SemConexao, SessaoEncerrada, type Api, type RespostaAcesso } from './api';
-import type { Banco, Linha, Meta, Mudanca, Pendente } from './banco';
+import { Recusado, SemConexao, SessaoEncerrada, type Api, type RespostaAcesso } from './api';
+import type { Banco, Foto, Linha, Meta, Mudanca, Pendente } from './banco';
 
 const LOTE = 400;
 
@@ -37,6 +37,7 @@ export class Loja {
   };
   private meta: Meta | null = null;
   private fila: Pendente[] = [];
+  private fotos: Foto[] = [];
   private ouvintes = new Set<() => void>();
   private sincronizando: Promise<void> | null = null;
   private deNovo = false;
@@ -50,7 +51,7 @@ export class Loja {
   ler = () => this.estado;
 
   private mudar(p: Partial<Estado>) {
-    this.estado = { ...this.estado, ...p, pendentes: this.fila.length };
+    this.estado = { ...this.estado, ...p, pendentes: this.fila.length + this.fotos.length };
     this.ouvintes.forEach((f) => f());
   }
 
@@ -71,6 +72,7 @@ export class Loja {
   async iniciar(): Promise<void> {
     const g = await this.banco.abrir();
     this.fila = g.fila;
+    this.fotos = g.fotos;
     this.meta = g.meta;
     if (g.meta && this.banco.offline) {
       // No celular abre direto com o que está guardado, com ou sem rede.
@@ -88,7 +90,7 @@ export class Loja {
   /** Depois de entrar, cadastrar ou renovar a sessão. */
   async receber(r: RespostaAcesso): Promise<void> {
     if (this.meta && this.meta.usuarioId !== r.usuarioId) {
-      if (this.fila.length) throw new Error('Há lançamentos de outra pessoa neste aparelho esperando envio. Entre com a conta anterior para enviar.');
+      if (this.fila.length || this.fotos.length) throw new Error('Há lançamentos de outra pessoa neste aparelho esperando envio. Entre com a conta anterior para enviar.');
       await this.banco.limpar();
       this.meta = null;
       this.estado = { ...this.estado, dados: dadosVazios(), carregado: false };
@@ -100,13 +102,14 @@ export class Loja {
     await this.sincronizar();
   }
 
-  /** Grava no aparelho, mostra na hora e envia em seguida. */
-  async gravar(alteracoes: Alteracao[]): Promise<void> {
+  /** Grava no aparelho, mostra na hora e envia em seguida. A foto é a do comprovante para o qual uma das alterações aponta. */
+  async gravar(alteracoes: Alteracao[], foto?: Foto | null): Promise<void> {
     if (!alteracoes.length) return;
     const pendentes = alteracoes.map((a) => ({ ...a, id: novoId() }) as Pendente);
     const linhas = alteracoes as Linha[];
-    await this.banco.aplicar({ linhas, enfileirar: pendentes });
+    await this.banco.aplicar({ linhas, enfileirar: pendentes, ...(foto ? { fotos: [foto] } : {}) });
     this.fila = [...this.fila, ...pendentes];
+    if (foto) this.fotos = [...this.fotos, foto];
     this.mudar({ dados: this.comLinhas(linhas) });
     void this.sincronizar();
   }
@@ -140,7 +143,10 @@ export class Loja {
         this.mudar({ dados: this.comLinhas(faltando as Linha[]) });
         await this.enviarFila();
       }
-      this.mudar({ conexao: 'em-dia', carregado: true });
+      // As fotos vão por último: são pesadas e não podem segurar os lançamentos.
+      this.mudar({ carregado: true });
+      await this.enviarFotos();
+      this.mudar({ conexao: 'em-dia' });
     } catch (e) {
       // Qualquer outra falha também deixa a fila intacta e será tentada de novo.
       this.mudar({ conexao: e instanceof SessaoEncerrada ? 'entrar-de-novo' : 'offline' });
@@ -174,6 +180,26 @@ export class Loja {
     }
   }
 
+  private async enviarFotos(): Promise<void> {
+    for (const f of this.fotos) {
+      const recusas: string[] = [];
+      try {
+        await this.api.enviarFoto(f);
+      } catch (e) {
+        if (!(e instanceof Recusado)) throw e;
+        // Só desiste quando o servidor diz que esta foto não serve; servidor de versão anterior não conhece a rota.
+        if (e.status !== 400 && e.status !== 413) continue;
+        recusas.push(`Foto do comprovante: ${e.message}`);
+      }
+      await this.banco.aplicar({ fotosEnviadas: [f.id] });
+      this.fotos = this.fotos.filter((x) => x.id !== f.id);
+      this.mudar({ recusas: [...this.estado.recusas, ...recusas] });
+    }
+  }
+
+  /** JPEG em base64: do aparelho, se ainda não subiu, ou do servidor. */
+  foto = async (id: string): Promise<string> => this.fotos.find((f) => f.id === id)?.imagem ?? this.api.foto(id);
+
   private async baixar(): Promise<void> {
     const r = await this.api.baixar(this.meta!.cursor);
     // O que ainda está na fila vale mais que a versão do servidor.
@@ -191,12 +217,13 @@ export class Loja {
 
   /** Devolve quantas alterações se perderiam; nesse caso só sai se `mesmoAssim`. */
   async sair(mesmoAssim = false): Promise<number> {
-    if (this.fila.length) await this.sincronizar();
-    if (this.fila.length && !mesmoAssim) return this.fila.length;
+    if (this.estado.pendentes) await this.sincronizar();
+    if (this.estado.pendentes && !mesmoAssim) return this.estado.pendentes;
     await this.api.sair();
     await this.banco.limpar();
     this.meta = null;
     this.fila = [];
+    this.fotos = [];
     this.mudar({ fase: 'fora', carregado: false, dados: dadosVazios(), nome: '', conexao: 'em-dia', recusas: [] });
     return 0;
   }

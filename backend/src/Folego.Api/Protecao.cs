@@ -58,6 +58,7 @@ public static class Protecao
             PorMinuto("acesso", "Acesso:TentativasPorMinuto", 10, PorIp);
             PorMinuto("sessao", "Acesso:RenovacoesPorMinuto", 120, PorIp);
             PorMinuto("sync", "Sync:PorMinuto", 300, h => h.User.FindFirst("sub")?.Value ?? PorIp(h));
+            PorMinuto("fotos", "Comprovantes:PorMinuto", 60, h => h.User.FindFirst("sub")?.Value ?? PorIp(h));
             o.OnRejected = async (c, ct) =>
             {
                 c.HttpContext.Response.StatusCode = 429;

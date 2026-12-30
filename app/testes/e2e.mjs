@@ -324,6 +324,50 @@ try {
     await foto(cel, '34-fatura-informada');
   });
 
+  await passo('comprovante: foto no início, compra no cartão, sem rede, ver depois e remover', async () => {
+    // Um cupom inventado, maior que o limite, para conferir a redução.
+    const papel = await (await navegador.newContext({ viewport: { width: 1600, height: 2600 } })).newPage();
+    await papel.setContent('<body style="margin:0;background:#fff;font:64px monospace;padding:120px"><h1>PADARIA EXEMPLO</h1><p>Pão francês ........ 12,00<p>Café ............... 25,50<p>Bolo ............... 50,00<h2>TOTAL R$ 87,50</h2><p>CRÉDITO À VISTA');
+    const cupom = { name: 'cupom.jpg', mimeType: 'image/jpeg', buffer: await papel.screenshot({ type: 'jpeg', quality: 95 }) };
+    await papel.context().close();
+
+    await cel.goto(URL_APP);
+    await botao(cel, 'Usei o cartão: fotografar').waitFor();
+    await foto(cel, '34b-inicio-cartao');
+    await cel.context().setOffline(true);
+    const [seletor] = await Promise.all([cel.waitForEvent('filechooser'), botao(cel, 'Usei o cartão: fotografar').click()]);
+    await seletor.setFiles(cupom);
+    await cel.getByRole('textbox', { name: 'Valor da compra', exact: true }).fill('8750');
+    await cel.getByRole('textbox', { name: 'O que comprou?' }).fill('Padaria');
+    await cel.getByRole('button', { name: 'Ampliar a foto do comprovante' }).waitFor();
+    await foto(cel, '34c-comprovante');
+    await botao(cel, 'Salvar').click();
+    await texto(cel, 'Padaria lançada no Nubank.').waitFor();
+    await cel.waitForFunction(() => localStorage.getItem('folego.fotos'));
+    await cel.context().setOffline(false);
+    await cel.waitForFunction(() => !localStorage.getItem('folego.fotos') && !localStorage.getItem('folego.fila'));
+
+    await cel.goto(`${URL_APP}/cartoes`);
+    await cel.getByRole('link', { name: 'Abrir Nubank' }).click();
+    await cel.getByRole('link', { name: 'Abrir compra Padaria' }).click();
+    const [resposta] = await Promise.all([cel.waitForResponse(/api\/comprovantes\//), botao(cel, 'Ver a foto').click()]);
+    const jpeg = Buffer.from((await resposta.json()).imagem, 'base64');
+    assert.ok(jpeg.length < 600_000, `foto de ${jpeg.length} bytes`);
+    await botao(cel, 'Ampliar a foto do comprovante').click();
+    assert.deepEqual(await cel.evaluate(async (b) => { const i = new Image(); i.src = `data:image/jpeg;base64,${b}`; await i.decode(); return [i.naturalWidth, i.naturalHeight]; }, jpeg.toString('base64')), [1200, 1950]);
+    await foto(cel, '34d-ver-comprovante');
+    await botao(cel, 'Remover foto').click();
+    await botao(cel, 'Adicionar foto do comprovante').waitFor();
+    await botao(cel, 'Salvar').click();
+    await texto(cel, 'Compra salva.').waitFor();
+    // Sai da fatura para não mudar os números dos próximos passos.
+    await cel.getByRole('link', { name: 'Abrir compra Padaria' }).click();
+    await botao(cel, 'Adicionar foto do comprovante').waitFor();
+    await botao(cel, 'Excluir compra').click();
+    await botao(cel, 'Excluir').click();
+    await texto(cel, 'Padaria excluída.').waitFor();
+  });
+
   const planilha = path.join(aqui, 'planilhas', 'contas-excel.xlsx');
   async function escolherPlanilha() {
     await cel.goto(`${URL_APP}/importar`);

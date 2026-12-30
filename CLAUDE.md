@@ -42,6 +42,9 @@ comandos em `README.md`.
   via `idDerivado`). Excluídos continuam na memória para não serem gerados de novo.
 - Transferência são dois movimentos com o mesmo `transferenciaId`: o servidor aceita os dois ou nenhum, e `proximoLote` nunca os separa.
 - Campo ausente em `gravar` mantém o valor do banco (aparelho com versão antiga); `null` explícito apaga.
+- Foto do comprovante (`comprovantes`, fora da sincronização): sobe depois dos lançamentos e só desce quando alguém abre. A compra guarda `comprovanteId`
+  sem chave estrangeira, porque a foto pode chegar depois; o servidor apaga as que nenhuma compra usa há mais de um dia.
+  A foto é reduzida e regravada em JPEG no aparelho (`dados/foto.ts`), o que tira o local em que foi feita.
 - `Protecao.cs`: política de conteúdo (nada de script ou serviço de fora sem liberar ali), limites e compressão. JSON da API não é comprimido, de propósito.
 - Cadastro exige `Cadastro:Codigo` (convite). Sem ele, só o primeiro, e só em desenvolvimento.
 - Recuperação de senha: código por e-mail (`Recuperacao.cs`), em memória. A resposta nunca revela se o e-mail tem acesso. Só aparece com `Email:De` configurado.

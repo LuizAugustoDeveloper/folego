@@ -10,6 +10,7 @@ import { montarVisao, type Visao } from './dominio/consultas';
 import { hojeLocal } from './dominio/datas';
 import { reais, reaisInteiros } from './dominio/dinheiro';
 import { usarAleatorios } from './dominio/ids';
+import type { Foto } from './dados/banco';
 import type { Alteracao } from './dominio/tipos';
 import { claro, escuro, type Cores } from './ui/tema';
 
@@ -123,9 +124,9 @@ export function useValor() {
 /** Grava e avisa; se o aparelho não conseguir guardar, diz isso em vez de fingir que deu certo. */
 export function useGravar() {
   const { avisar } = useFolego();
-  return useCallback(async (alteracoes: Alteracao[], texto?: string, desfazer?: Alteracao[]): Promise<boolean> => {
+  return useCallback(async (alteracoes: Alteracao[], texto?: string, desfazer?: Alteracao[], foto?: Foto | null): Promise<boolean> => {
     try {
-      await loja.gravar(alteracoes);
+      await loja.gravar(alteracoes, foto);
       if (texto) avisar(texto, desfazer && (() => { void loja.gravar(desfazer).then(() => avisar('Desfeito.')); }));
       return true;
     } catch {

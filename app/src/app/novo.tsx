@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useEstado, useGravar, useValor, useVisao } from '../contexto';
 import { gastar, lancar, valorDaParcela } from '../dominio/acoes';
@@ -10,6 +10,7 @@ import { reais } from '../dominio/dinheiro';
 import { novoId } from '../dominio/ids';
 import { gravar as alterar, type Alteracao } from '../dominio/tipos';
 import { CampoData } from '../ui/CampoData';
+import { CampoFoto, fotoEmMaos, levarFoto } from '../ui/Comprovante';
 import { Botao, Campo, CampoValor, Cartao, IconeCategoria, Interruptor, Opcoes, Tela, Texto, fechar } from '../ui/kit';
 
 type Tipo = 'pagar' | 'receber' | 'gasto' | 'cartao';
@@ -18,7 +19,7 @@ type Repeticao = 'uma-vez' | 'todo-mes' | 'parcelado';
 
 /** Lançar em 3 toques: "+", uma sugestão, "Salvar". O teclado de números já abre com a tela. */
 export default function Novo() {
-  const p = useLocalSearchParams<{ tipo?: string; cartao?: string }>();
+  const p = useLocalSearchParams<{ tipo?: string; cartao?: string; foto?: string }>();
   const visao = useVisao();
   const { dados } = useEstado();
   const valorVisto = useValor();
@@ -45,6 +46,8 @@ export default function Novo() {
   const [ehTotal, setEhTotal] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [mostrarErros, setMostrarErros] = useState(false);
+  const [foto, setFoto] = useState<string | null>(() => (p.foto ? fotoEmMaos() : null));
+  useEffect(() => levarFoto(null), []);
 
   const conta = contaPadrao(visao);
   const nTotal = Number(total);
@@ -68,7 +71,8 @@ export default function Novo() {
     if (!ok) { setMostrarErros(true); return; }
     setSalvando(true);
     let a: Alteracao[] = [];
-    if (tipo === 'cartao') a = comprar(dados, { cartao: cartao!, descricao, data, valorTotal: valor, parcelas: nVezes, parcelaInicial: 1, categoriaId });
+    const comprovante = tipo === 'cartao' && foto ? { id: novoId(), imagem: foto } : null;
+    if (tipo === 'cartao') a = comprar(dados, { cartao: cartao!, descricao, data, valorTotal: valor, parcelas: nVezes, parcelaInicial: 1, categoriaId, comprovanteId: comprovante?.id ?? null });
     else if (tipo === 'gasto') a = gastar(conta!.id, valor, visao.hoje, descricao, categoriaId);
     else {
       let fonte = tipo === 'receber' ? fonteId : null;
@@ -84,7 +88,7 @@ export default function Novo() {
         repeticao: repeticao === 'parcelado' ? { parcelaInicial: nAtual, total: nTotal } : repeticao,
       }, visao.hoje));
     }
-    const deu = await gravar(a, tipo === 'cartao' ? `${descricao.trim()} lançada no ${cartao!.nome}.` : `${descricao.trim() || 'Gasto'} lançado.`);
+    const deu = await gravar(a, tipo === 'cartao' ? `${descricao.trim()} lançada no ${cartao!.nome}.` : `${descricao.trim() || 'Gasto'} lançado.`, undefined, comprovante);
     setSalvando(false);
     if (deu) fechar();
   };
@@ -101,10 +105,14 @@ export default function Novo() {
     .map((c) => [semAcento(c.descricao), c])).values()].slice(0, 5);
   const fatura = cartao ? faturaDaCompra(cartao, data) : null;
 
+  // Com foto, ela sobe para o topo: dá para ler o valor enquanto digita.
+  const campoFoto = <CampoFoto nova={foto} onNova={setFoto} onTirar={() => setFoto(null)} />;
+
   return (
     <Tela titulo="Lançar" voltar rodape={<Botao titulo="Salvar" ocupado={salvando} onPress={() => void salvar()} />}>
       <Opcoes<Tipo> rotulo="Tipo" valor={tipo} onChange={mudarTipo}
         opcoes={[{ valor: 'pagar', titulo: 'A pagar' }, { valor: 'receber', titulo: 'A receber' }, { valor: 'gasto', titulo: 'Gasto de hoje' }, { valor: 'cartao', titulo: 'No cartão' }]} />
+      {tipo === 'cartao' && foto && campoFoto}
       <CampoValor grande autoFocus rotulo={tipo === 'cartao' ? 'Valor da compra' : repeticao === 'parcelado' && tipo !== 'gasto' ? (ehTotal ? 'Valor total' : 'Valor de cada parcela') : 'Valor'} valor={valor} onChange={setValor} />
       {mostrarErros && !valor && <Texto tom="vermelho" centro>Digite o valor.</Texto>}
 
@@ -125,6 +133,7 @@ export default function Novo() {
         )}
       </View>
 
+      {tipo === 'cartao' && !foto && campoFoto}
       {tipo === 'cartao' ? (
         ativos.length === 0 ? (
           <Cartao>

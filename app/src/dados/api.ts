@@ -7,7 +7,9 @@ export class SessaoEncerrada extends Error {
   constructor() { super('Entre de novo para continuar.'); }
 }
 /** O servidor respondeu e recusou, com uma mensagem para a pessoa. */
-export class Recusado extends Error {}
+export class Recusado extends Error {
+  constructor(mensagem: string, public status = 400) { super(mensagem); }
+}
 
 export interface RespostaAcesso {
   acesso: string;
@@ -35,9 +37,9 @@ export class Api {
     private buscar: typeof fetch = (...a) => fetch(...a),
   ) {}
 
-  private async pedir(caminho: string, init: { method?: string; corpo?: unknown; acesso?: string } = {}): Promise<Response> {
+  private async pedir(caminho: string, init: { method?: string; corpo?: unknown; acesso?: string; prazo?: number } = {}): Promise<Response> {
     const controle = new AbortController();
-    const prazo = setTimeout(() => controle.abort(), 20_000);
+    const prazo = setTimeout(() => controle.abort(), init.prazo ?? 20_000);
     try {
       const r = await this.buscar(this.base + caminho, {
         method: init.method ?? 'GET',
@@ -62,7 +64,7 @@ export class Api {
   private static async ler<T>(r: Response): Promise<T> {
     if (r.ok) return (r.status === 204 ? undefined : await r.json()) as T;
     const corpo = (await r.json().catch(() => null)) as { mensagem?: string } | null;
-    throw new Recusado(corpo?.mensagem ?? 'Não deu certo desta vez. Tente de novo.');
+    throw new Recusado(corpo?.mensagem ?? 'Não deu certo desta vez. Tente de novo.', r.status);
   }
 
   private async aceitar(r: RespostaAcesso): Promise<RespostaAcesso> {
@@ -124,8 +126,8 @@ export class Api {
     return this.acesso!;
   }
 
-  private async autenticado<T>(caminho: string, corpo?: unknown): Promise<T> {
-    const init = corpo === undefined ? {} : { method: 'POST', corpo };
+  private async autenticado<T>(caminho: string, corpo?: unknown, prazo?: number): Promise<T> {
+    const init = { ...(corpo === undefined ? {} : { method: 'POST', corpo }), ...(prazo ? { prazo } : {}) };
     let r = await this.pedir(caminho, { ...init, acesso: await this.token() });
     if (r.status === 401) {
       this.acesso = null;
@@ -138,6 +140,11 @@ export class Api {
 
   baixar = (desde: number) =>
     this.autenticado<{ cursor: number; tabelas: Record<string, unknown[]> }>(`/api/sync?desde=${desde}`);
+
+  /** Foto é bem maior que um lançamento: em rede fraca precisa de mais tempo. */
+  enviarFoto = (foto: { id: string; imagem: string }) => this.autenticado<void>('/api/comprovantes', foto, 90_000);
+
+  foto = async (id: string) => (await this.autenticado<{ imagem: string }>(`/api/comprovantes/${id}`, undefined, 60_000)).imagem;
 
   enviar = (mutacoes: unknown[]) =>
     this.autenticado<{ id: string; ok: boolean; erro: string | null; atual: unknown }[]>('/api/sync', mutacoes);

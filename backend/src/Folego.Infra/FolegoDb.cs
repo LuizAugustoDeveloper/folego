@@ -24,6 +24,7 @@ public partial class FolegoDb(DbContextOptions<FolegoDb> opcoes) : DbContext(opc
     public DbSet<Cartao> Cartoes => Set<Cartao>();
     public DbSet<Compra> Compras => Set<Compra>();
     public DbSet<Divida> Dividas => Set<Divida>();
+    public DbSet<Comprovante> Comprovantes => Set<Comprovante>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder c)
     {
@@ -73,6 +74,12 @@ public partial class FolegoDb(DbContextOptions<FolegoDb> opcoes) : DbContext(opc
         {
             e.HasOne<Cartao>().WithMany().HasForeignKey(x => x.CartaoId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Categoria>().WithMany().HasForeignKey(x => x.CategoriaId).OnDelete(DeleteBehavior.Restrict);
+        });
+        b.Entity<Comprovante>(e =>
+        {
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.Imagem).HasColumnType("mediumblob");
+            e.HasOne<Usuario>().WithMany().HasForeignKey(x => x.UsuarioId);
         });
         b.Entity<Importacao>().Property(x => x.ArquivoHash).HasMaxLength(64);
         b.Entity<Divida>(e =>

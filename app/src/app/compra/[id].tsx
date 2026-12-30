@@ -4,9 +4,11 @@ import { View } from 'react-native';
 import { useEstado, useFolego, useGravar, useValor, useVisao } from '../../contexto';
 import { editarCompra, excluirCompra, faturaDaCompra, parcelasDe, venceEm } from '../../dominio/cartoes';
 import { dataCurta, mesFalado, somarMeses } from '../../dominio/datas';
+import { novoId } from '../../dominio/ids';
 import type { Compra } from '../../dominio/tipos';
 import { ChevronLeft, ChevronRight, Trash2 } from '../../ui/icones';
 import { CampoData } from '../../ui/CampoData';
+import { CampoFoto } from '../../ui/Comprovante';
 import { Botao, BotaoIcone, Campo, CampoValor, Cartao, IconeCategoria, Opcoes, Tela, Texto, Vazio, fechar } from '../../ui/kit';
 
 export default function TelaCompra() {
@@ -26,6 +28,7 @@ function Editar({ compra }: { compra: Compra }) {
   const [c, setC] = useState(compra);
   const [parcelasTexto, setParcelasTexto] = useState(String(compra.parcelas));
   const [excluindo, setExcluindo] = useState(false);
+  const [foto, setFoto] = useState<string | null>(null);
   const cartoes = visao.cartoes.filter((x) => !x.cartao.arquivado || x.cartao.id === compra.cartaoId);
   const cartao = visao.cartoes.find((x) => x.cartao.id === c.cartaoId)?.cartao;
   const parcelas = Number(parcelasTexto);
@@ -41,8 +44,9 @@ function Editar({ compra }: { compra: Compra }) {
 
   const salvar = async () => {
     if (!ok) return;
-    const final = { ...c, descricao: c.descricao.trim(), parcelas, parcelaInicial: Math.min(c.parcelaInicial, parcelas) };
-    if (await gravar(editarCompra(dados, final), 'Compra salva.')) fechar();
+    const comprovante = foto ? { id: novoId(), imagem: foto } : null;
+    const final = { ...c, ...(comprovante ? { comprovanteId: comprovante.id } : {}), descricao: c.descricao.trim(), parcelas, parcelaInicial: Math.min(c.parcelaInicial, parcelas) };
+    if (await gravar(editarCompra(dados, final), 'Compra salva.', undefined, comprovante)) fechar();
   };
 
   if (excluindo) {
@@ -64,6 +68,7 @@ function Editar({ compra }: { compra: Compra }) {
     <>
       <CampoValor rotulo="Valor total da compra" valor={c.valorTotal} onChange={(valorTotal) => setC({ ...c, valorTotal })} />
       <Campo rotulo="Descrição" value={c.descricao} onChangeText={(descricao) => setC({ ...c, descricao })} maxLength={200} />
+      <CampoFoto nova={foto} guardada={c.comprovanteId ?? null} onNova={setFoto} onTirar={() => { setFoto(null); setC({ ...c, comprovanteId: null }); }} />
       <CampoData rotulo="Data da compra" valor={c.data} onChange={(data) => mudar({ data })} />
       {cartoes.length > 1 && (
         <View style={{ gap: 8 }}>

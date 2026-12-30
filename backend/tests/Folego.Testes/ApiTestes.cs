@@ -495,6 +495,70 @@ public class SyncTestes(Api api)
         Assert.Equal("a1b2c3d4e5f60718", Linha((await Baixar(c, "importacoes")).Linhas, imp).GetProperty("arquivoHash").GetString());
     }
 
+    private async Task<HttpClient> OutraPessoa()
+    {
+        var email = $"{Guid.NewGuid():N}@teste.local";
+        using var escopo = api.Services.CreateScope();
+        var db = escopo.ServiceProvider.GetRequiredService<FolegoDb>();
+        db.Usuarios.Add(new() { Id = Guid.CreateVersion7(), Email = email, Nome = "Outra", SenhaHash = Senhas.Gerar(Api.Senha), CriadoEm = DateTime.UtcNow });
+        await db.SaveChangesAsync();
+        return await api.Entrar(email);
+    }
+
+    private static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 0xE0, .. new byte[500]];
+
+    [Fact]
+    public async Task Foto_do_comprovante_sobe_uma_vez_e_so_o_dono_ve()
+    {
+        var c = await api.Entrar();
+        var id = Guid.CreateVersion7();
+        Task<HttpResponseMessage> Subir(HttpClient quem, Guid foto, byte[] imagem) => quem.PostAsJsonAsync("/api/comprovantes", new { id = foto, imagem });
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Subir(api.CreateClient(), id, Jpeg)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync($"/api/comprovantes/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Subir(c, id, Jpeg)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Subir(c, id, Jpeg)).StatusCode);
+        Assert.Equal(Jpeg, (await c.GetFromJsonAsync<JsonElement>($"/api/comprovantes/{id}")).GetProperty("imagem").GetBytesFromBase64());
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await Subir(c, Guid.CreateVersion7(), [.. "<svg onload=x>"u8])).StatusCode);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await Subir(c, Guid.CreateVersion7(), [.. Jpeg, .. new byte[Comprovantes.TamanhoMaximo]])).StatusCode);
+
+        var outra = await OutraPessoa();
+        Assert.Equal(HttpStatusCode.NotFound, (await outra.GetAsync($"/api/comprovantes/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Subir(outra, id, Jpeg)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Foto_sem_compra_sai_depois_de_um_dia_e_a_usada_fica()
+    {
+        var c = await OutraPessoa();
+        Guid cartao = Guid.CreateVersion7(), usada = Guid.CreateVersion7(), solta = Guid.CreateVersion7(), compra = Guid.CreateVersion7();
+        object Compra(bool excluido) => new { id = compra, cartaoId = cartao, descricao = "Mercado", data = "2026-12-20", valorTotal = 9_000, parcelas = 1, parcelaInicial = 1, primeiraFatura = "2027-01-01", comprovanteId = usada, excluido };
+        var r = await Enviar(c, M("cartoes", new { id = cartao, nome = "Nubank", cor = "#820AD1", diaFechamento = 3, diaVencimento = 10 }), M("compras", Compra(false)));
+        Assert.True(Ok(r) && Ok(r, 1), r.ToString());
+        async Task Subir(Guid id) => (await c.PostAsJsonAsync("/api/comprovantes", new { id, imagem = Jpeg })).EnsureSuccessStatusCode();
+        async Task<bool> Existe(Guid id) => (await c.GetAsync($"/api/comprovantes/{id}")).IsSuccessStatusCode;
+        await Subir(usada);
+        await Subir(solta);
+        await Subir(Guid.CreateVersion7());
+        Assert.True(await Existe(solta));
+
+        // As datas são recuadas no banco: adiantar o relógio encerraria a sessão.
+        async Task Envelhecer()
+        {
+            using var escopo = api.Services.CreateScope();
+            await escopo.ServiceProvider.GetRequiredService<FolegoDb>().Comprovantes.Where(x => x.Id == usada || x.Id == solta)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.CriadoEm, x => x.CriadoEm.AddDays(-2)));
+        }
+        await Envelhecer();
+        await Subir(Guid.CreateVersion7());
+        Assert.True(await Existe(usada));
+        Assert.False(await Existe(solta));
+
+        await Enviar(c, M("compras", Compra(true)));
+        await Subir(Guid.CreateVersion7());
+        Assert.False(await Existe(usada));
+    }
+
     [Fact]
     public async Task Cartao_e_compra_invalidos_sao_recusados()
     {

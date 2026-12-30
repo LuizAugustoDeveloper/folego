@@ -2,14 +2,14 @@
   "expo": {
     "name": "Fôlego",
     "slug": "folego",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.maiscontrol.folego",
-      "buildNumber": "1",
+      "buildNumber": "2",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSAppTransportSecurity": {
@@ -43,6 +43,14 @@
       "expo-sqlite",
       "expo-secure-store",
       "expo-font",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "O Fôlego usa a câmera para fotografar o comprovante das suas compras.",
+          "photosPermission": "O Fôlego abre as suas fotos para você escolher a de um comprovante.",
+          "microphonePermission": false
+        }
+      ],
       [
         "expo-splash-screen",
         {

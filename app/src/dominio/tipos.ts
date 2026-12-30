@@ -111,6 +111,8 @@ export interface Compra extends Registro {
   /** Mês (dia 1) da fatura em que cai a `parcelaInicial`. Guardado para não mudar se o fechamento mudar. */
   primeiraFatura: Data;
   categoriaId: string | null;
+  /** Foto do comprovante. A imagem fica fora da sincronização (ver `Loja.foto`). */
+  comprovanteId?: string | null;
 }
 
 /** Uma dívida para o plano de quitação. As parcelas em si continuam sendo contas a pagar. */

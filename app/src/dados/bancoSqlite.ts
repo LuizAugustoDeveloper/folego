@@ -1,4 +1,4 @@
-import type { Banco, Guardado, Linha, Meta, Mudanca, Pendente } from './banco';
+import type { Banco, Foto, Guardado, Linha, Meta, Mudanca, Pendente } from './banco';
 
 /** O pedaço do expo-sqlite que usamos; nos testes entra o SQLite do Node. */
 export interface Sqlite {
@@ -23,6 +23,7 @@ export class BancoSqlite implements Banco {
         PRAGMA journal_mode = WAL;
         CREATE TABLE IF NOT EXISTS registros (tabela TEXT NOT NULL, id TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY (tabela, id));
         CREATE TABLE IF NOT EXISTS fila (ordem INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, json TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS fotos (id TEXT PRIMARY KEY, imagem TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS meta (chave TEXT PRIMARY KEY, json TEXT NOT NULL);
       `);
       return db;
@@ -41,7 +42,9 @@ export class BancoSqlite implements Banco {
       const metas = await db.getAllAsync<{ json: string }>(`SELECT json FROM meta WHERE chave = 'meta'`);
       const linhas = await db.getAllAsync<{ tabela: string; json: string }>('SELECT tabela, json FROM registros');
       const fila = await db.getAllAsync<{ json: string }>('SELECT json FROM fila ORDER BY ordem');
+      const fotos = await db.getAllAsync<Foto>('SELECT id, imagem FROM fotos ORDER BY id');
       return {
+        fotos,
         meta: metas[0] ? (JSON.parse(metas[0].json) as Meta) : null,
         linhas: linhas.map((l) => ({ tabela: l.tabela, dados: JSON.parse(l.json) }) as Linha),
         fila: fila.map((f) => JSON.parse(f.json) as Pendente),
@@ -59,12 +62,16 @@ export class BancoSqlite implements Banco {
         await db.runAsync('INSERT INTO fila (id, json) VALUES (?, ?)', [p.id, JSON.stringify(p)]);
       for (const id of m.desenfileirar ?? [])
         await db.runAsync('DELETE FROM fila WHERE id = ?', [id]);
+      for (const f of m.fotos ?? [])
+        await db.runAsync('INSERT OR REPLACE INTO fotos (id, imagem) VALUES (?, ?)', [f.id, f.imagem]);
+      for (const id of m.fotosEnviadas ?? [])
+        await db.runAsync('DELETE FROM fotos WHERE id = ?', [id]);
       if (m.meta)
         await db.runAsync(`INSERT OR REPLACE INTO meta (chave, json) VALUES ('meta', ?)`, [JSON.stringify(m.meta)]);
     }));
   }
 
   limpar(): Promise<void> {
-    return this.emOrdem((db) => db.execAsync('DELETE FROM registros; DELETE FROM fila; DELETE FROM meta;'));
+    return this.emOrdem((db) => db.execAsync('DELETE FROM registros; DELETE FROM fila; DELETE FROM fotos; DELETE FROM meta;'));
   }
 }

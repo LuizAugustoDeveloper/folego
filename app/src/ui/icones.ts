@@ -6,6 +6,7 @@ export { default as ArrowUpFromLine } from 'lucide-react-native/icons/arrow-up-f
 export { default as Baby } from 'lucide-react-native/icons/baby';
 export { default as Banknote } from 'lucide-react-native/icons/banknote';
 export { default as CalendarDays } from 'lucide-react-native/icons/calendar-days';
+export { default as Camera } from 'lucide-react-native/icons/camera';
 export { default as Car } from 'lucide-react-native/icons/car';
 export { default as Check } from 'lucide-react-native/icons/check';
 export { default as ChevronDown } from 'lucide-react-native/icons/chevron-down';
@@ -26,6 +27,7 @@ export { default as FileUp } from 'lucide-react-native/icons/file-up';
 export { default as GraduationCap } from 'lucide-react-native/icons/graduation-cap';
 export { default as HeartPulse } from 'lucide-react-native/icons/heart-pulse';
 export { default as House } from 'lucide-react-native/icons/house';
+export { default as Image } from 'lucide-react-native/icons/image';
 export { default as Landmark } from 'lucide-react-native/icons/landmark';
 export { default as LayoutGrid } from 'lucide-react-native/icons/layout-grid';
 export { default as ListOrdered } from 'lucide-react-native/icons/list-ordered';

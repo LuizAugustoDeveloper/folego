@@ -61,6 +61,7 @@ app.UseRateLimiter();
 app.MapGet("/api/saude", async (FolegoDb db) =>
     await db.Database.CanConnectAsync() ? Results.Ok(new { Ok = true }) : Results.StatusCode(503));
 app.MapAcesso();
+app.MapComprovantes();
 
 var sync = app.MapGroup("/api/sync").RequireAuthorization().RequireRateLimiting("sync");
 sync.MapGet("/", (long desde, ClaimsPrincipal eu, Sincronizador s) => s.Baixar(eu.UsuarioId(), desde));

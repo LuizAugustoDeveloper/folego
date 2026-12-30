@@ -3,6 +3,9 @@ import type { ArquivoEscolhido } from './arquivo';
 
 export type { ArquivoEscolhido };
 
+/** Solta a memória que o navegador reservou para a foto. */
+export const descartar = (uri: string): void => URL.revokeObjectURL(uri);
+
 /** No navegador o arquivo é lido na própria página; nada vai para o servidor. */
 export async function escolherPlanilha(): Promise<ArquivoEscolhido | null> {
   const r = await DocumentPicker.getDocumentAsync({ type: '.xlsx', multiple: false, base64: false });

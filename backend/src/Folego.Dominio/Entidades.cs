@@ -168,6 +168,8 @@ public class Compra : Registro
     /// <summary>Mês (dia 1) da fatura em que cai a parcela inicial.</summary>
     public DateOnly PrimeiraFatura { get; set; }
     public Guid? CategoriaId { get; set; }
+    /// <summary>Foto do comprovante. Não entra em Referencias: ela sobe depois da compra.</summary>
+    public Guid? ComprovanteId { get; set; }
 
     public override string? Validar() =>
         Regras.Texto(Descricao, "a descrição")

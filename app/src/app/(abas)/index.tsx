@@ -11,7 +11,8 @@ import { PERIODOS, projecaoDe, type Periodo } from '../../dominio/projecao';
 import { gastoEssencial, mesesCobertos } from '../../dominio/reserva';
 import type { Data } from '../../dominio/tipos';
 import { GraficoSaldo } from '../../ui/Grafico';
-import { ChevronRight, CircleCheck, Eye, EyeOff, Landmark, Pencil, PiggyBank, type LucideIcon } from '../../ui/icones';
+import { levarFoto, usePegarFoto } from '../../ui/Comprovante';
+import { Camera, ChevronRight, CircleCheck, Eye, EyeOff, Landmark, Pencil, PiggyBank, type LucideIcon } from '../../ui/icones';
 import { Barra, Botao, BotaoIcone, Cartao, Opcoes, Tela, Texto, Vazio, useLargo } from '../../ui/kit';
 import { LinhaLancamento, tituloDe } from '../../ui/Linha';
 import { Conexao } from '../../ui/Navegacao';
@@ -20,6 +21,7 @@ export default function Inicio() {
   const { oculto, alternarOculto } = useFolego();
   const { nome } = useEstado();
   const largo = useLargo();
+  const usei = <UseiOCartao key="c" />;
   const coluna = largo ? { flex: 1, gap: 20 } : { gap: 20 };
   const [disponivel, hoje, projecao, proximos, resumo] = [<Disponivel key="d" />, <Hoje key="h" />, <Projecao key="p" />, <Proximos key="x" />, <Resumo key="r" />];
   return (
@@ -30,10 +32,24 @@ export default function Inicio() {
       <Conexao />
       <View style={largo ? { flexDirection: 'row', gap: 20, alignItems: 'flex-start' } : { gap: 20 }}>
         {largo
-          ? <><View style={coluna}>{disponivel}{projecao}{resumo}</View><View style={coluna}>{hoje}{proximos}</View></>
-          : <>{disponivel}{hoje}{projecao}{proximos}{resumo}</>}
+          ? <><View style={coluna}>{disponivel}{projecao}{resumo}</View><View style={coluna}>{usei}{hoje}{proximos}</View></>
+          : <>{disponivel}{usei}{hoje}{projecao}{proximos}{resumo}</>}
       </View>
     </Tela>
+  );
+}
+
+/** Do comprovante à fatura: tira a foto e já abre o lançamento no cartão. */
+function UseiOCartao() {
+  const { cartoes } = useVisao();
+  const { pegar, ocupado } = usePegarFoto();
+  if (!cartoes.some((c) => !c.cartao.arquivado)) return null;
+  return (
+    <Botao tipo="suave" icone={Camera} titulo="Usei o cartão: fotografar" ocupado={ocupado} onPress={() => void pegar().then((foto) => {
+      if (!foto) return;
+      levarFoto(foto);
+      router.push({ pathname: '/novo', params: { tipo: 'cartao', foto: '1' } });
+    })} />
   );
 }
 
