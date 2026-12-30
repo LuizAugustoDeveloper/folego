@@ -12,6 +12,8 @@ namespace Folego.Api;
 public record PedidoCadastro(string? Nome, string? Email, string? Senha, string? Codigo);
 public record PedidoEntrada(string? Email, string? Senha);
 public record PedidoRenovacao(string? Token);
+public record PedidoCodigo(string? Email);
+public record PedidoRedefinir(string? Email, string? Codigo, string? Senha);
 public record PedidoSenha(string? Atual, string? Nova);
 public record RespostaAcesso(string Acesso, int ExpiraEmSegundos, string? Renovacao, Guid UsuarioId, string Nome);
 
@@ -37,12 +39,13 @@ public static class Acesso
     {
         var g = app.MapGroup("/api/acesso");
 
-        g.MapGet("/estado", async (FolegoDb db, IConfiguration cfg) => new
+        g.MapGet("/estado", async (FolegoDb db, IConfiguration cfg, Carteiro carteiro) => new
         {
             PrecisaCadastro = !await db.Usuarios.AnyAsync(),
             PedeCodigo = !string.IsNullOrEmpty(cfg["Cadastro:Codigo"]),
             // Com um código de convite definido, cada pessoa cria o próprio acesso, com dados só dela.
             AceitaConvite = !string.IsNullOrEmpty(cfg["Cadastro:Codigo"]),
+            RecuperaSenha = carteiro.Ativo,
         });
 
         g.MapPost("/cadastrar", async (PedidoCadastro p, FolegoDb db, HttpContext http, IConfiguration cfg, IWebHostEnvironment amb, TimeProvider relogio) =>
@@ -82,6 +85,31 @@ public static class Acesso
             falhas.Acertou(email);
             var resposta = AbrirSessao(db, u, http, cfg, relogio.GetUtcNow().UtcDateTime);
             await db.SaveChangesAsync();
+            return Results.Ok(resposta);
+        }).RequireRateLimiting("acesso");
+
+        g.MapPost("/recuperar", async (PedidoCodigo p, FolegoDb db, CodigosDeSenha codigos, Carteiro carteiro) =>
+        {
+            if (!carteiro.Ativo) return Falha("A recuperação de senha não está ligada neste servidor.", 404);
+            var email = p.Email?.Trim().ToLowerInvariant();
+            var u = await db.Usuarios.SingleOrDefaultAsync(x => x.Email == email);
+            // A resposta é a mesma, e sem esperar o envio, para não revelar quem tem acesso aqui.
+            if (u is not null && codigos.Criar(u.Id) is { } codigo)
+                _ = Task.Run(() => carteiro.Enviar(u.Email, "Seu código do Fôlego",
+                    $"Seu código para criar uma senha nova no Fôlego: {codigo}\n\nEle vale por 15 minutos e só funciona uma vez.\n" +
+                    "Se não foi você que pediu, pode ignorar este e-mail: sua senha continua a mesma.\n"));
+            return Results.NoContent();
+        }).RequireRateLimiting("acesso");
+
+        g.MapPost("/redefinir", async (PedidoRedefinir p, FolegoDb db, HttpContext http, IConfiguration cfg, TimeProvider relogio, CodigosDeSenha codigos, FalhasPorConta falhas) =>
+        {
+            // Antes de gastar o código, para a pessoa poder corrigir a senha.
+            if (Senhas.Problema(p.Senha) is { } fraca) return Falha(fraca);
+            var email = p.Email?.Trim().ToLowerInvariant();
+            var u = await db.Usuarios.SingleOrDefaultAsync(x => x.Email == email);
+            if (u is null || !codigos.Usar(u.Id, p.Codigo)) return Falha("O código não confere ou já venceu. Confira o e-mail ou peça outro.");
+            falhas.Acertou(email);
+            var resposta = await TrocarSenha(db, u, p.Senha!, http, cfg, relogio.GetUtcNow().UtcDateTime);
             return Results.Ok(resposta);
         }).RequireRateLimiting("acesso");
 
@@ -141,14 +169,18 @@ public static class Acesso
             }
             falhas.Acertou(u.Email);
             if (Senhas.Problema(p.Nova) is { } fraca) return Falha(fraca);
-            var agora = relogio.GetUtcNow().UtcDateTime;
-            u.SenhaHash = Senhas.Gerar(p.Nova!);
-            // Trocar a senha derruba as outras sessões; esta recebe uma nova.
-            foreach (var s in await db.Sessoes.Where(s => s.UsuarioId == id && s.RevogadaEm == null).ToListAsync()) s.RevogadaEm = agora;
-            var resposta = AbrirSessao(db, u, http, cfg, agora);
-            await db.SaveChangesAsync();
-            return Results.Ok(resposta);
+            return Results.Ok(await TrocarSenha(db, u, p.Nova!, http, cfg, relogio.GetUtcNow().UtcDateTime));
         }).RequireAuthorization().RequireRateLimiting("acesso");
+    }
+
+    /// <summary>Trocar a senha derruba todas as sessões; quem trocou recebe uma nova.</summary>
+    private static async Task<RespostaAcesso> TrocarSenha(FolegoDb db, Usuario u, string nova, HttpContext http, IConfiguration cfg, DateTime agora)
+    {
+        u.SenhaHash = Senhas.Gerar(nova);
+        foreach (var s in await db.Sessoes.Where(s => s.UsuarioId == u.Id && s.RevogadaEm == null).ToListAsync()) s.RevogadaEm = agora;
+        var resposta = AbrirSessao(db, u, http, cfg, agora);
+        await db.SaveChangesAsync();
+        return resposta;
     }
 
     private const string MuitasFalhas = "Muitas senhas erradas nesta conta. Espere 15 minutos e tente de novo.";

@@ -2,6 +2,7 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Folego.Api;
 using Folego.Infra;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -9,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Folego.Testes;
 
@@ -123,6 +125,76 @@ public class AcessoTestes(Api api)
         api.Relogio.Avanco = TimeSpan.FromMinutes(16);
         try { Assert.Equal(HttpStatusCode.OK, await Entrar(Api.Senha)); }
         finally { api.Relogio.Avanco = TimeSpan.Zero; }
+    }
+
+    private sealed class CarteiroFalso(IConfiguration cfg) : Carteiro(cfg, NullLogger<Carteiro>.Instance)
+    {
+        public System.Threading.Channels.Channel<(string Para, string Texto)> Caixa { get; } = System.Threading.Channels.Channel.CreateUnbounded<(string, string)>();
+        public override bool Ativo => true;
+        public override async Task Enviar(string para, string assunto, string texto) => await Caixa.Writer.WriteAsync((para, texto));
+    }
+
+    [Fact]
+    public async Task Esqueci_a_senha_codigo_de_uso_unico_troca_e_derruba_as_sessoes()
+    {
+        CarteiroFalso? carteiro = null;
+        using var comEmail = api.WithWebHostBuilder(b => b.UseSetting("Cadastro:Codigo", "convite-123").ConfigureServices(s =>
+            s.AddSingleton<Carteiro>(sp => carteiro = new(sp.GetRequiredService<IConfiguration>()))));
+        var c = comEmail.CreateClient();
+        var (email, outro) = ($"{Guid.NewGuid():N}@teste.local", $"{Guid.NewGuid():N}@teste.local");
+        async Task<string> Cadastrar(string e) => await Renovacao(await c.PostAsJsonAsync("/api/acesso/cadastrar", new { nome = "Ana", email = e, senha = Api.Senha, codigo = "convite-123" }));
+        var (sessao, _) = (await Cadastrar(email), await Cadastrar(outro));
+        async Task<HttpStatusCode> Pedir(string e) => (await c.PostAsJsonAsync("/api/acesso/recuperar", new { email = e })).StatusCode;
+        async Task<string> Receber()
+        {
+            using var prazo = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var (para, texto) = await carteiro!.Caixa.Reader.ReadAsync(prazo.Token);
+            Assert.Equal(email, para);
+            return System.Text.RegularExpressions.Regex.Match(texto, @"\b\d{8}\b").Value;
+        }
+        Task<HttpResponseMessage> Redefinir(string codigo, string e, string senha = "senha-nova-456") => c.PostAsJsonAsync("/api/acesso/redefinir", new { email = e, codigo, senha });
+        string Errado(string codigo) => codigo == "00000000" ? "00000001" : "00000000";
+
+        // Quem não tem acesso recebe a mesma resposta, e nenhum e-mail sai.
+        Assert.Equal(HttpStatusCode.NoContent, await Pedir("ninguem@teste.local"));
+        Assert.Equal(HttpStatusCode.NoContent, await Pedir($" {email.ToUpperInvariant()} "));
+        var primeiro = await Receber();
+
+        // Cinco erros gastam o código, mesmo que depois venha o certo.
+        for (var i = 0; i < 5; i++) Assert.Equal(HttpStatusCode.BadRequest, (await Redefinir(Errado(primeiro), email)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Redefinir(primeiro, email)).StatusCode);
+
+        // Vencido.
+        await Pedir(email);
+        var segundo = await Receber();
+        api.Relogio.Avanco = TimeSpan.FromMinutes(16);
+        try { Assert.Equal(HttpStatusCode.BadRequest, (await Redefinir(segundo, email)).StatusCode); }
+        finally { api.Relogio.Avanco = TimeSpan.Zero; }
+
+        // Senha fraca não gasta o código; ele não serve para outra conta; funciona uma vez só.
+        await Pedir(email);
+        var terceiro = await Receber();
+        Assert.Equal(HttpStatusCode.BadRequest, (await Redefinir(terceiro, email, "curta1")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Redefinir(terceiro, outro)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Redefinir(terceiro, email)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Redefinir(terceiro, email)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Renovar(c, sessao)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.PostAsJsonAsync("/api/acesso/entrar", new { email, senha = Api.Senha })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await c.PostAsJsonAsync("/api/acesso/entrar", new { email, senha = "senha-nova-456" })).StatusCode);
+
+        // Quarto pedido na mesma hora: resposta igual, sem e-mail.
+        Assert.Equal(HttpStatusCode.NoContent, await Pedir(email));
+        await Task.Delay(300);
+        Assert.False(carteiro!.Caixa.Reader.TryRead(out _));
+    }
+
+    [Fact]
+    public async Task Sem_email_configurado_a_recuperacao_fica_desligada()
+    {
+        var c = api.CreateClient();
+        Assert.False((await c.GetFromJsonAsync<JsonElement>("/api/acesso/estado")).GetProperty("recuperaSenha").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, (await c.PostAsJsonAsync("/api/acesso/recuperar", new { email = "eu@teste.local" })).StatusCode);
     }
 
     [Fact]

@@ -73,7 +73,7 @@ export class Api {
     return r;
   }
 
-  async estado(): Promise<{ precisaCadastro: boolean; pedeCodigo: boolean; aceitaConvite?: boolean }> {
+  async estado(): Promise<{ precisaCadastro: boolean; pedeCodigo: boolean; aceitaConvite?: boolean; recuperaSenha?: boolean }> {
     return Api.ler(await this.pedir('/api/acesso/estado'));
   }
 
@@ -83,6 +83,14 @@ export class Api {
 
   async cadastrar(p: { nome: string; email: string; senha: string; codigo?: string }): Promise<RespostaAcesso> {
     return this.aceitar(await Api.ler(await this.pedir('/api/acesso/cadastrar', { method: 'POST', corpo: p })));
+  }
+
+  async pedirCodigo(email: string): Promise<void> {
+    await Api.ler(await this.pedir('/api/acesso/recuperar', { method: 'POST', corpo: { email } }));
+  }
+
+  async redefinirSenha(p: { email: string; codigo: string; senha: string }): Promise<RespostaAcesso> {
+    return this.aceitar(await Api.ler(await this.pedir('/api/acesso/redefinir', { method: 'POST', corpo: p })));
   }
 
   async trocarSenha(atual: string, nova: string): Promise<void> {

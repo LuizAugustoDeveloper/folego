@@ -42,6 +42,7 @@ comandos em `README.md`.
 - Campo ausente em `gravar` mantém o valor do banco (aparelho com versão antiga); `null` explícito apaga.
 - `Protecao.cs`: política de conteúdo (nada de script ou serviço de fora sem liberar ali), limites e compressão. JSON da API não é comprimido, de propósito.
 - Cadastro exige `Cadastro:Codigo` (convite). Sem ele, só o primeiro, e só em desenvolvimento.
+- Recuperação de senha: código por e-mail (`Recuperacao.cs`), em memória. A resposta nunca revela se o e-mail tem acesso. Só aparece com `Email:De` configurado.
 - Tela nova fora de `(abas)` precisa entrar em `INTERNAS`, no `_layout.tsx` raiz; senão abre sem sessão.
 - Nenhuma tela monta antes da primeira carga (`carregado`): formulário com dados vazios gravaria por cima dos reais.
 

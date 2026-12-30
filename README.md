@@ -36,3 +36,4 @@ cd app; npm run build:web; node testes/e2e.mjs   # navegador de ponta a ponta, s
 - O passo a passo com os dados do servidor fica em `privado/`, fora do Git.
 - Em produção: definir `ConnectionStrings__Folego`, `Jwt__Chave` e `Cadastro__Codigo` (convite, exigido em todo
   cadastro; trocar o código invalida os convites antigos), usar HTTPS e publicar `app/dist` em `wwwroot`. `Banco:AplicarMigrations` fica desligado.
+- Recuperação de senha (opcional): `Email__De`, `Email__Servidor`, `Email__Porta` (587, com TLS), `Email__Usuario` e `Email__Senha`.

@@ -43,6 +43,8 @@ public static class Protecao
     public static void AddProtecao(this WebApplicationBuilder b)
     {
         b.Services.AddSingleton<FalhasPorConta>();
+        b.Services.AddSingleton<CodigosDeSenha>();
+        b.Services.AddSingleton<Carteiro>();
         // Só os arquivos públicos do site. Respostas da API ficam de fora: compressão com segredo em HTTPS dá pistas do conteúdo.
         b.Services.AddResponseCompression(o =>
         {

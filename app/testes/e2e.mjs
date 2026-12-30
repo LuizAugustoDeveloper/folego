@@ -2,8 +2,9 @@
 // Antes: npm run build:web e dotnet build no backend. Uso: node testes/e2e.mjs [pasta das imagens]
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -18,10 +19,11 @@ execFileSync(path.join(base, 'mariadb', 'bin', 'mariadb.exe'), ['-h127.0.0.1', '
 
 const URL_APP = 'http://localhost:5096';
 const projeto = path.join(aqui, '..', '..', 'backend', 'src', 'Folego.Api');
+const correio = mkdtempSync(path.join(tmpdir(), 'folego-correio-'));
 const servidor = spawn('dotnet', [path.join(projeto, 'bin', 'Debug', 'net10.0', 'Folego.Api.dll'), '--webroot', path.join(aqui, '..', 'dist')], {
   cwd: projeto,
   env: {
-    ...process.env, ASPNETCORE_ENVIRONMENT: 'Development', ASPNETCORE_URLS: URL_APP, Acesso__TentativasPorMinuto: '100', Acesso__RenovacoesPorMinuto: '1000', Cadastro__Codigo: 'convite-e2e',
+    ...process.env, ASPNETCORE_ENVIRONMENT: 'Development', ASPNETCORE_URLS: URL_APP, Acesso__TentativasPorMinuto: '100', Acesso__RenovacoesPorMinuto: '1000', Cadastro__Codigo: 'convite-e2e', Email__De: 'folego@teste.local', Email__Pasta: correio,
     ConnectionStrings__Folego: `Server=127.0.0.1;Port=3307;Database=dbfolego_e2e;User ID=folego;Password=${senhaBanco}`,
   },
 });
@@ -417,6 +419,29 @@ try {
     await texto(outra, 'Cadastre empréstimos').waitFor();
   });
 
+  await passo('esqueci a senha: o código chega por e-mail e cria uma nova', async () => {
+    const p = await aparelho({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, colorScheme: 'light' });
+    await p.goto(URL_APP);
+    await botao(p, 'Esqueci minha senha').click();
+    await foto(p, '51-esqueci');
+    await p.getByRole('textbox', { name: 'E-mail' }).fill('ana@teste.local');
+    await botao(p, 'Enviar código').click();
+    await p.getByRole('textbox', { name: 'Código do e-mail' }).waitFor();
+    await foto(p, '52-senha-nova');
+    let codigo;
+    for (let i = 0; !codigo && i < 40; i++) {
+      const [arquivo] = readdirSync(correio);
+      const corpo = arquivo && readFileSync(path.join(correio, arquivo), 'utf8').split(/\r?\n\r?\n/).slice(1).join('');
+      codigo = corpo && /\b\d{8}\b/.exec(Buffer.from(corpo, 'base64').toString('utf8'))?.[0];
+      if (!codigo) await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.ok(codigo, 'o e-mail não saiu');
+    await p.getByRole('textbox', { name: 'Código do e-mail' }).fill(codigo);
+    await p.getByLabel('Senha nova').fill('fôlego-teste-3');
+    await botao(p, 'Salvar e entrar').click();
+    await p.getByRole('textbox', { name: 'Qual conta você mais usa?' }).waitFor();
+  });
+
   await passo('arquivos comprimidos e guardados; página sempre conferida', async () => {
     const pagina = await fetch(URL_APP);
     assert.match(pagina.headers.get('content-security-policy'), /script-src 'self'/);
@@ -439,4 +464,5 @@ try {
 } finally {
   await navegador.close();
   servidor.kill();
+  rmSync(correio, { recursive: true, force: true });
 }
